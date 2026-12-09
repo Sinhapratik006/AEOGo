@@ -106,15 +106,32 @@ connect or disconnect their Google account from **Settings**.
 Each audit (worker) crawls up to the plan's page limit and checks:
 
 - AI crawler access in robots.txt (GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot,
-  PerplexityBot and others), sitemaps and llms.txt
+  PerplexityBot and others) and Googlebot/Bingbot access, sitemaps and llms.txt
+- Whether a firewall or CDN (e.g. Cloudflare's "Block AI bots") turns AI crawlers away even
+  when robots.txt allows them: the homepage is fetched with each AI crawler's user agent
 - Titles, meta descriptions, canonical tags, noindex, H1 and heading structure, image alt text
+- Broken links (with the page that links to them) and sitemap entries that error, redirect or are noindex
+- Core Web Vitals (LCP, INP, CLS) and the mobile performance score from Google PageSpeed
+  Insights, using real Chrome user data when Google has it
 - JSON-LD validity and presence, thin content, answer-first intros, author/date signals
 - Content that only appears with JavaScript (invisible to most AI crawlers)
 
+**Real visibility:** the same tracked customer questions are asked to AI search every audit,
+several times each (answers vary between runs), on every configured engine (Claude search
+with `ANTHROPIC_API_KEY`, ChatGPT search with `OPENAI_API_KEY`). The report shows the
+citation rate, when the brand is named without a link, the trend per question, which
+third-party sites mention the brand, and which sites AI trusts that don't mention it yet.
+
 It then writes fixes: a corrected robots.txt (keeping existing path rules), an llms.txt
-built from the site's pages, Organization/WebSite JSON-LD, and (with `ANTHROPIC_API_KEY`)
-AI-written titles and descriptions grounded in each page's text. Claims the model can't
-support are flagged for review. **Fixes are suggestions only; the site is never modified.**
+built from the site's pages, Organization/WebSite JSON-LD, and (with an AI key)
+AI-written titles and descriptions, answer-first summaries and FAQ sections with FAQPage
+markup, all grounded in each page's text. Claims the model can't support are flagged for
+review. **Fixes are suggestions only; the site is never modified.**
+
+| Variable | Purpose |
+| --- | --- |
+| `PAGESPEED_API_KEY` | Google PageSpeed Insights key (free, Google Cloud console). Strongly recommended: without it Google's shared quota is usually used up and Core Web Vitals show as "not measured". |
+| `VISIBILITY_ENGINES` | Optional, e.g. `anthropic` or `anthropic,openai`. Defaults to every engine with a key. Each engine multiplies visibility cost. |
 
 The worker claims jobs with `FOR UPDATE SKIP LOCKED`, so you can run several worker
 processes. It prioritizes Pro sites, re-queues audits interrupted by a crash, schedules

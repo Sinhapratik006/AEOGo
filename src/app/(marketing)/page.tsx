@@ -221,7 +221,7 @@ export default function HomePage() {
                 See what we fix
               </ButtonLink>
             </div>
-            <p className="animate-fade-up mt-4 text-sm text-ink-500 [animation-delay:400ms]">Free plan available · Paid plans from $19/month per website · Cancel anytime</p>
+            <p className="animate-fade-up mt-4 text-sm text-ink-500 [animation-delay:400ms]">Free plan available · Paid plans from $19/month · Growth covers 2 websites, Pro covers 3 · Cancel anytime</p>
           </div>
 
           <div className="animate-fade-up relative [animation-delay:250ms]">
@@ -372,7 +372,7 @@ export default function HomePage() {
 
       <section id="pricing" className="scroll-mt-20 border-y border-ink-100 bg-ink-50/60">
         <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-          <h2 className="reveal text-3xl font-bold tracking-tight text-ink-950">Simple pricing, per website</h2>
+          <h2 className="reveal text-3xl font-bold tracking-tight text-ink-950">Simple pricing</h2>
           <p className="mt-3 mb-10 max-w-2xl text-ink-600">
             Every plan includes the full AEO, SEO and GEO audit, fixes and automatic monitoring. Pick how often and how deep.
           </p>

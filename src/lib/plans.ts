@@ -6,6 +6,8 @@ export interface Plan {
   tagline: string;
   /** Display price in USD. The amount actually charged comes from the Dodo product. */
   priceMonthly: number;
+  /** Websites one subscription to this plan covers. */
+  maxWebsites: number;
   /** Maximum pages crawled per audit. */
   maxPages: number;
   /** Hours between automatic re-audits. */
@@ -14,6 +16,12 @@ export interface Plan {
   aiDraftsPerAudit: number;
   /** Customer questions asked to AI search per audit to measure real visibility. */
   visibilityQuestions: number;
+  /** Times each question is asked on each AI engine; repeats turn noisy single answers into a citation rate. */
+  visibilityRuns: number;
+  /** Pages measured with Google PageSpeed Insights (Core Web Vitals) per audit. */
+  speedChecks: number;
+  /** AI-written answer-first summaries and FAQ sections per audit. */
+  contentDraftsPerAudit: number;
   /** Manual "run audit now" requests allowed per 24 hours. */
   manualAuditsPerDay: number;
   highlighted?: boolean;
@@ -26,15 +34,21 @@ export const PLANS: Record<PlanId, Plan> = {
     name: "Free",
     tagline: "Try AEOGo on one website at no cost. No card required.",
     priceMonthly: 0,
+    maxWebsites: 1,
     maxPages: 10,
     auditIntervalHours: 24 * 7,
     aiDraftsPerAudit: 0,
     visibilityQuestions: 3,
+    visibilityRuns: 1,
+    speedChecks: 1,
+    contentDraftsPerAudit: 1,
     manualAuditsPerDay: 1,
     features: [
       "1 website, up to 10 pages per audit",
       "Weekly automated AEO, SEO & GEO audits",
-      "AI crawler access & robots.txt checks",
+      "AI crawler access, robots.txt & firewall checks",
+      "Real AI visibility check on 3 customer questions",
+      "Core Web Vitals for your homepage",
       "llms.txt and schema markup generator",
       "AEO, SEO & GEO score tracking",
     ],
@@ -44,16 +58,23 @@ export const PLANS: Record<PlanId, Plan> = {
     name: "Starter",
     tagline: "For small sites taking their first step into AI search.",
     priceMonthly: 19,
+    maxWebsites: 1,
     maxPages: 100,
     auditIntervalHours: 24 * 7,
     aiDraftsPerAudit: 20,
     visibilityQuestions: 5,
+    visibilityRuns: 2,
+    speedChecks: 3,
+    contentDraftsPerAudit: 5,
     manualAuditsPerDay: 1,
     features: [
       "1 website, up to 100 pages per audit",
       "Weekly automated AEO, SEO & GEO audits",
       "20 AI-written title & description fixes per audit",
-      "AI crawler access & robots.txt checks",
+      "5 AI-written answer & FAQ blocks per audit",
+      "AI visibility tracking: 5 questions, asked twice each",
+      "Core Web Vitals on 3 key pages",
+      "AI crawler access, robots.txt & firewall checks",
       "llms.txt and schema markup generator",
       "AEO, SEO & GEO score tracking",
     ],
@@ -63,16 +84,23 @@ export const PLANS: Record<PlanId, Plan> = {
     name: "Growth",
     tagline: "For growing businesses that want to be cited by AI answers.",
     priceMonthly: 55,
+    maxWebsites: 2,
     maxPages: 500,
     auditIntervalHours: 72,
     aiDraftsPerAudit: 60,
     visibilityQuestions: 8,
+    visibilityRuns: 2,
+    speedChecks: 5,
+    contentDraftsPerAudit: 15,
     manualAuditsPerDay: 3,
     highlighted: true,
     features: [
-      "1 website, up to 500 pages per audit",
+      "2 websites, up to 500 pages per audit each",
       "Automated audits every 3 days",
       "60 AI-written title & description fixes per audit",
+      "15 AI-written answer & FAQ blocks per audit",
+      "AI visibility tracking: 8 questions, asked twice each",
+      "Core Web Vitals on 5 key pages",
       "Everything in Starter",
       "Up to 3 on-demand audits per day",
       "CSV exports of every issue",
@@ -83,15 +111,22 @@ export const PLANS: Record<PlanId, Plan> = {
     name: "Pro",
     tagline: "For content-heavy sites that compete for every AI answer.",
     priceMonthly: 119,
+    maxWebsites: 3,
     maxPages: 2000,
     auditIntervalHours: 24,
     aiDraftsPerAudit: 150,
     visibilityQuestions: 12,
+    visibilityRuns: 3,
+    speedChecks: 10,
+    contentDraftsPerAudit: 40,
     manualAuditsPerDay: 10,
     features: [
-      "1 website, up to 2,000 pages per audit",
+      "3 websites, up to 2,000 pages per audit each",
       "Daily automated audits",
       "150 AI-written title & description fixes per audit",
+      "40 AI-written answer & FAQ blocks per audit",
+      "AI visibility tracking: 12 questions, asked 3 times each",
+      "Core Web Vitals on 10 key pages",
       "Everything in Growth",
       "Up to 10 on-demand audits per day",
       "Priority crawling queue",
@@ -107,6 +142,10 @@ export function isPlanId(value: unknown): value is PlanId {
 
 export function getPlan(id: PlanId): Plan {
   return PLANS[id];
+}
+
+export function websitesLabel(count: number): string {
+  return count === 1 ? "1 website" : `${count} websites`;
 }
 
 export function auditIntervalLabel(hours: number): string {

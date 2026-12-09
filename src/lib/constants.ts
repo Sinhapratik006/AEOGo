@@ -38,7 +38,7 @@ export const CHECKOUT_ALLOWED_STATUSES: readonly WebsiteStatus[] = [
 export type AuditStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
 export type AuditTrigger = "initial" | "scheduled" | "manual";
 export type Severity = "high" | "medium" | "low";
-export type DraftField = "title" | "description" | "llms_txt" | "robots_txt" | "jsonld";
+export type DraftField = "title" | "description" | "llms_txt" | "robots_txt" | "jsonld" | "answer_summary" | "faq";
 export type DraftStatus = "draft" | "approved" | "rejected";
 
 export const SESSION_COOKIE = "aeogo_session";

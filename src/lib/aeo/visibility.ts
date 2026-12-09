@@ -1,6 +1,18 @@
 import type { BetaContentBlock, BetaContentBlockParam, BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type { ResponseCreateParamsNonStreaming } from "openai/resources/responses/responses";
-import { AI_KEY_HINT, AiAuthError, aiEnabled, aiModel, aiProvider, anthropicClient, openAiClient, openAiSupportsReasoning, rethrowAiError } from "./ai-provider";
+import {
+  AI_KEY_HINT,
+  AiAuthError,
+  aiEnabled,
+  aiProvider,
+  anthropicClient,
+  modelFor,
+  openAiClient,
+  openAiSupportsReasoning,
+  rethrowAiError,
+  visibilityEngines,
+  type AiProvider,
+} from "./ai-provider";
 
 /*
  * Real-world visibility: instead of inspecting HTML, ask an AI assistant (with live web search)
@@ -25,6 +37,22 @@ export interface QuestionResult {
   /** Short excerpt of the AI's answer. */
   answer: string;
   error?: string;
+  /** Times the question was asked, across engines and repeats. Absent on older audits (one run). */
+  runs?: number;
+  /** Runs whose answer cited the site. */
+  citedRuns?: number;
+  /** Runs whose answer named the brand, linked or not. */
+  mentionedRuns?: number;
+  /** Results per AI search engine. */
+  engines?: EngineResult[];
+}
+
+export interface EngineResult {
+  engine: AiProvider;
+  runs: number;
+  citedRuns: number;
+  mentionedRuns: number;
+  inResults: boolean;
 }
 
 export interface VisibilityAction {
@@ -50,6 +78,12 @@ export interface VisibilityReport {
   questions: QuestionResult[];
   actions: VisibilityAction[];
   score: number;
+  /** AI search engines asked. Absent on older audits. */
+  engines?: AiProvider[];
+  /** Third-party sites that mention the brand (reviews, directories, forums, press). */
+  offsiteMentions?: CitedSource[];
+  /** When this set of tracked questions was first used, so trends compare like with like. */
+  trackedSince?: string;
 }
 
 export interface SiteContext {
@@ -59,6 +93,8 @@ export interface SiteContext {
   homepageDescription: string;
   homepageText: string;
   pages: Array<{ url: string; title: string; description: string }>;
+  /** Technical problems found by the audit that stop search or AI engines from reading the site. */
+  blockers?: string[];
 }
 
 const CLIENT_OPTS = { maxRetries: 1, timeout: 150_000 };
@@ -78,6 +114,8 @@ interface AskParams {
   schema?: { name: string; schema: Record<string, unknown> };
   /** Let the model search the web. */
   webSearch?: boolean;
+  /** Vendor to ask. Defaults to the configured provider. */
+  engine?: AiProvider;
 }
 
 /** A provider-neutral answer: the text plus the web sources the model read and cited. */
@@ -89,7 +127,8 @@ interface AskResult {
 
 async function ask(params: AskParams): Promise<AskResult> {
   try {
-    return aiProvider() === "openai" ? await askOpenAi(params) : await askAnthropic(params);
+    const engine = params.engine ?? aiProvider() ?? "anthropic";
+    return engine === "openai" ? await askOpenAi(params) : await askAnthropic(params);
   } catch (err) {
     rethrowAiError(err);
   }
@@ -97,7 +136,7 @@ async function ask(params: AskParams): Promise<AskResult> {
 
 /** One Claude request (resuming server-tool pauses), with refusal fallbacks where the model supports them. */
 async function askAnthropic(params: AskParams): Promise<AskResult> {
-  const model = aiModel();
+  const model = modelFor("anthropic");
   const fallback = FALLBACK_MODELS.has(model)
     ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }
     : {};
@@ -124,11 +163,12 @@ async function askAnthropic(params: AskParams): Promise<AskResult> {
 
 /** One OpenAI Responses API request. */
 async function askOpenAi(params: AskParams): Promise<AskResult> {
+  const model = modelFor("openai");
   const request: ResponseCreateParamsNonStreaming = {
-    model: aiModel(),
+    model,
     // Reasoning tokens count toward the output limit, so leave headroom.
     max_output_tokens: params.maxTokens * 2,
-    ...(openAiSupportsReasoning(aiModel()) ? { reasoning: { effort: params.effort } } : {}),
+    ...(openAiSupportsReasoning(model) ? { reasoning: { effort: params.effort } } : {}),
     input: params.user,
     ...(params.system ? { instructions: params.system } : {}),
     ...(params.webSearch ? { tools: [{ type: "web_search" }], include: ["web_search_call.action.sources"] } : {}),
@@ -286,35 +326,116 @@ async function checkBrandSearch(brand: string, domain: string): Promise<{ found:
   return { found: all.some((s) => isSite(s.url, domain)), results: rankSources(all, "", 6) };
 }
 
-async function askQuestion(question: string, domain: string): Promise<QuestionResult> {
-  try {
-    const { text, results, cited } = await ask({
-      maxTokens: 6000,
-      effort: "low",
-      webSearch: true,
-      system:
-        "You are a helpful AI assistant. Search the web, then answer concisely and recommend specific businesses, products or websites by name where relevant, citing your sources.",
-      user: question,
-    });
-    return {
-      question,
-      cited: cited.some((s) => isSite(s.url, domain)),
-      inResults: results.some((s) => isSite(s.url, domain)),
-      citedInstead: rankSources(cited.length ? cited : results, domain, 5),
-      answer: text.slice(0, 600),
-    };
-  } catch (err) {
-    if (err instanceof AiAuthError) throw err;
-    return { question, cited: false, inResults: false, citedInstead: [], answer: "", error: (err as Error).message };
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** True when the text names the brand as a whole word. Names under 3 characters are never matched. */
+export function mentionsBrand(text: string, brand: string): boolean {
+  const name = brand.trim();
+  if (name.length < 3 || !text) return false;
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRegExp(name)}($|[^\\p{L}\\p{N}])`, "iu").test(text);
+}
+
+async function askOnce(question: string, engine: AiProvider): Promise<AskResult> {
+  return ask({
+    maxTokens: 6000,
+    effort: "low",
+    webSearch: true,
+    engine,
+    system:
+      "You are a helpful AI assistant. Search the web, then answer concisely and recommend specific businesses, products or websites by name where relevant, citing your sources.",
+    user: question,
+  });
+}
+
+/**
+ * Asks one customer question on every engine, `runs` times each. AI answers vary from run
+ * to run, so repeated runs turn one lucky or unlucky answer into a citation rate.
+ */
+async function askQuestion(
+  question: string,
+  domain: string,
+  brand: string,
+  engines: AiProvider[],
+  runs: number,
+): Promise<QuestionResult> {
+  const engineResults: EngineResult[] = [];
+  const allCited: CitedSource[] = [];
+  const allResults: CitedSource[] = [];
+  let answer = "";
+  let answerCites = false;
+  let lastError = "";
+
+  for (const engine of engines) {
+    const er: EngineResult = { engine, runs: 0, citedRuns: 0, mentionedRuns: 0, inResults: false };
+    for (let i = 0; i < runs; i++) {
+      try {
+        const run = await askOnce(question, engine);
+        er.runs++;
+        const cites = run.cited.some((s) => isSite(s.url, domain));
+        if (cites) er.citedRuns++;
+        if (cites || mentionsBrand(run.text, brand)) er.mentionedRuns++;
+        if (run.results.some((s) => isSite(s.url, domain))) er.inResults = true;
+        allCited.push(...run.cited);
+        allResults.push(...run.results);
+        // Show an answer that cites the site when there is one, otherwise the first answer.
+        if (!answer || (cites && !answerCites)) {
+          answer = run.text.slice(0, 600);
+          answerCites = cites;
+        }
+      } catch (err) {
+        if (err instanceof AiAuthError) throw err;
+        lastError = (err as Error).message;
+      }
+    }
+    if (er.runs > 0) engineResults.push(er);
   }
+
+  const total = engineResults.reduce((n, e) => n + e.runs, 0);
+  if (total === 0) {
+    return { question, cited: false, inResults: false, citedInstead: [], answer: "", error: lastError || "No answer" };
+  }
+  const citedRuns = engineResults.reduce((n, e) => n + e.citedRuns, 0);
+  return {
+    question,
+    cited: citedRuns > 0,
+    inResults: engineResults.some((e) => e.inResults),
+    citedInstead: rankSources(allCited.length ? allCited : allResults, domain, 5),
+    answer,
+    runs: total,
+    citedRuns,
+    mentionedRuns: engineResults.reduce((n, e) => n + e.mentionedRuns, 0),
+    engines: engineResults,
+  };
+}
+
+/** Third-party pages that talk about the brand: the off-site signals AI engines lean on most. */
+async function checkBrandMentions(brand: string, domain: string): Promise<CitedSource[]> {
+  const { results, cited } = await ask({
+    maxTokens: 4000,
+    effort: "low",
+    webSearch: true,
+    user: `Search the web for third-party pages that mention "${brand}" (${domain}): reviews, directory or marketplace listings, forum threads such as Reddit, news articles, "best of" lists and social profiles. Ignore ${domain} itself. List what you found in a few lines.`,
+  });
+  const citedUrls = new Set(cited.map((c) => c.url));
+  // Search results the answer didn't cite only count when they visibly name the brand.
+  return rankSources([...cited, ...results], domain, 12).filter(
+    (s) => citedUrls.has(s.url) || mentionsBrand(`${s.title} ${s.url}`, brand),
+  );
 }
 
 async function buildActionPlan(
   site: SiteContext,
-  report: Pick<VisibilityReport, "brand" | "offering" | "aiKnowsBrand" | "brandSearchFindsSite" | "brandSearchResults" | "questions">,
+  report: Pick<
+    VisibilityReport,
+    "brand" | "offering" | "aiKnowsBrand" | "brandSearchFindsSite" | "brandSearchResults" | "questions" | "offsiteMentions"
+  >,
 ): Promise<VisibilityAction[]> {
   const evidence = {
     site: site.origin,
+    technical_blockers_found_by_audit: site.blockers ?? [],
+    third_party_sites_mentioning_brand: (report.offsiteMentions ?? []).map((s) => s.url),
     brand: report.brand,
     offering: report.offering,
     ai_knows_brand_without_search: report.aiKnowsBrand,
@@ -325,6 +446,9 @@ async function buildActionPlan(
       .map((q) => ({
         question: q.question,
         site_cited: q.cited,
+        times_asked: q.runs ?? 1,
+        times_cited: q.citedRuns ?? (q.cited ? 1 : 0),
+        times_brand_named: q.mentionedRuns ?? (q.cited ? 1 : 0),
         site_in_search_results: q.inResults,
         sources_cited_instead: q.citedInstead.map((s) => ({ url: s.url, title: s.title })),
       })),
@@ -362,9 +486,11 @@ async function buildActionPlan(
 
 Write 4 to 8 actions that will actually increase the site's rankings and AI citations. Rules:
 - Every action must come from the evidence. Name the specific questions, the specific sources cited instead (by domain or URL) and the specific existing page to change (by URL) where relevant. No generic checklists, no "improve your SEO".
-- If the brand name search does not find the site, the first action is indexing: verify the site in Google Search Console and Bing Webmaster Tools (Bing's index feeds ChatGPT search and Copilot), submit the sitemap, request indexing of the homepage and key pages, and check for noindex or blocked robots rules.
+- If technical blockers were found (AI crawlers blocked by robots.txt or a firewall, search engines blocked, noindex, content that needs JavaScript), the first action fixes them: nothing else matters until engines can read the site.
+- If the brand name search does not find the site, the next action is indexing: verify the site in Google Search Console and Bing Webmaster Tools (Bing's index feeds ChatGPT search and Copilot), submit the sitemap, request indexing of the homepage and key pages, and check for noindex or blocked robots rules.
 - For questions where competitors' pages or listicles were cited: say exactly which page to create or rewrite on this site to compete (a proposed URL path and H1, what it must cover that the cited sources cover, which facts, prices, comparisons or FAQs to include).
 - When third-party sites (directories, review platforms, marketplaces, "best of" articles, forums such as Reddit, Wikipedia) were cited, recommend getting listed, reviewed or mentioned on those exact sites, and how.
+- Compare third_party_sites_mentioning_brand with the third-party sites cited for customer questions, and recommend getting onto the cited platforms where the brand isn't mentioned yet.
 - If the AI doesn't know the brand, include brand-building actions that create consistent third-party mentions (profiles, directories, press, partners, reviews) using the same name, description and URL.
 - priority 1 = do this week, biggest impact; 3 = later.
 - steps: 2 to 5 concrete, checkable steps each. why: one or two sentences citing the evidence.
@@ -376,13 +502,23 @@ ${UNTRUSTED}`,
 }
 
 /**
- * Overall real-visibility score: 60% how often AI search cites the site for customer questions,
- * 20% whether its own brand search finds it, 20% whether an AI model knows the brand.
+ * Overall real-visibility score: 60% how often AI search cites the site for customer questions
+ * (being named without a link earns half credit), 20% whether its own brand search finds it,
+ * 20% whether an AI model knows the brand.
  */
 export function visibilityScore(r: Pick<VisibilityReport, "aiKnowsBrand" | "brandSearchFindsSite" | "questions">): number {
   const answered = r.questions.filter((q) => !q.error);
-  const citedShare = answered.length ? answered.filter((q) => q.cited).length / answered.length : 0;
+  const credit = answered.reduce((sum, q) => sum + questionCredit(q), 0);
+  const citedShare = answered.length ? credit / answered.length : 0;
   return Math.round(citedShare * 60 + (r.brandSearchFindsSite ? 20 : 0) + (r.aiKnowsBrand ? 20 : 0));
+}
+
+/** 0..1 for one question: its citation rate, or half its mention rate when that's higher. */
+export function questionCredit(q: QuestionResult): number {
+  const runs = q.runs ?? 1;
+  const citeRate = (q.citedRuns ?? (q.cited ? 1 : 0)) / runs;
+  const mentionRate = (q.mentionedRuns ?? (q.cited ? 1 : 0)) / runs;
+  return Math.max(citeRate, mentionRate * 0.5);
 }
 
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -414,26 +550,72 @@ const emptyReport = (status: VisibilityReport["status"], error?: string): Visibi
   score: 0,
 });
 
+export interface VisibilityOptions {
+  questionCount: number;
+  /** Times each question is asked on each engine. */
+  runsPerQuestion: number;
+  /** The last completed report. Its questions are reused so scores stay comparable over time. */
+  previous?: VisibilityReport | null;
+}
+
+/** Picks this audit's questions: the tracked set from earlier audits, topped up with new ones if the plan allows more. */
+async function chooseQuestions(
+  site: SiteContext,
+  count: number,
+  previous: VisibilityReport | null | undefined,
+): Promise<{ brand: string; offering: string; questions: string[]; trackedSince: string }> {
+  const prior = previous?.status === "completed" ? previous : null;
+  const tracked = prior ? prior.questions.map((q) => q.question).filter(Boolean) : [];
+  if (prior && tracked.length >= count) {
+    // The same questions every audit, like rank tracking: a change in the score means a real change.
+    return {
+      brand: prior.brand,
+      offering: prior.offering,
+      questions: tracked.slice(0, count),
+      trackedSince: prior.trackedSince ?? prior.checkedAt,
+    };
+  }
+  const fresh = await understandSite(site, count);
+  const seen = new Set(tracked.map((q) => q.toLowerCase()));
+  return {
+    brand: prior?.brand || fresh.brand,
+    offering: prior?.offering || fresh.offering,
+    questions: [...tracked, ...fresh.questions.filter((q) => !seen.has(q.toLowerCase()))].slice(0, count),
+    trackedSince: prior && tracked.length ? (prior.trackedSince ?? prior.checkedAt) : new Date().toISOString(),
+  };
+}
+
 /** Runs the full real-visibility check. Never throws, except for an invalid API key. */
 export async function measureVisibility(
   site: SiteContext,
-  questionCount: number,
+  options: VisibilityOptions,
   onProgress: (message: string) => Promise<unknown>,
 ): Promise<VisibilityReport> {
   if (!aiEnabled()) return emptyReport("skipped", `${AI_KEY_HINT} to measure real AI and search visibility.`);
-  if (questionCount <= 0) return emptyReport("skipped", "Your plan doesn't include visibility checks.");
+  if (options.questionCount <= 0) return emptyReport("skipped", "Your plan doesn't include visibility checks.");
   const domain = bareDomain(site.origin);
+  const engines = visibilityEngines();
+  const runs = Math.max(1, options.runsPerQuestion);
   try {
     await onProgress("Working out what your customers ask AI");
-    const { brand, offering, questions } = await understandSite(site, questionCount);
+    const { brand, offering, questions, trackedSince } = await chooseQuestions(site, options.questionCount, options.previous);
 
-    await onProgress("Checking whether AI knows your brand and can find your site");
-    const [knowledge, brandSearch] = await Promise.all([checkBrandKnowledge(brand, domain), checkBrandSearch(brand, domain)]);
+    await onProgress("Checking whether AI knows your brand and where it's mentioned");
+    const [knowledge, brandSearch, offsiteMentions] = await Promise.all([
+      checkBrandKnowledge(brand, domain),
+      checkBrandSearch(brand, domain),
+      checkBrandMentions(brand, domain).catch((err: unknown) => {
+        if (err instanceof AiAuthError) throw err;
+        console.warn("[visibility] brand mention search failed:", (err as Error).message);
+        return [] as CitedSource[];
+      }),
+    ]);
 
-    await onProgress(`Asking AI search ${questions.length} customer questions`);
+    const answers = questions.length * engines.length * runs;
+    await onProgress(`Asking AI search ${questions.length} customer questions (${answers} answers)`);
     let done = 0;
     const results = await mapLimit(questions, QUESTION_CONCURRENCY, async (q) => {
-      const result = await askQuestion(q, domain);
+      const result = await askQuestion(q, domain, brand, engines, runs);
       await onProgress(`Asked AI search ${++done} of ${questions.length} customer questions`);
       return result;
     });
@@ -447,10 +629,19 @@ export async function measureVisibility(
       brandSearchFindsSite: brandSearch.found,
       brandSearchResults: brandSearch.results,
       questions: results,
+      offsiteMentions,
     };
     await onProgress("Writing your visibility action plan");
     const actions = await buildActionPlan(site, partial);
-    return { status: "completed", checkedAt: new Date().toISOString(), ...partial, actions, score: visibilityScore(partial) };
+    return {
+      status: "completed",
+      checkedAt: new Date().toISOString(),
+      ...partial,
+      actions,
+      score: visibilityScore(partial),
+      engines,
+      trackedSince,
+    };
   } catch (err) {
     if (err instanceof AiAuthError) throw err;
     console.error("[visibility] check failed", err);

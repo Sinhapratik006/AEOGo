@@ -80,10 +80,28 @@ test("each score only counts its own checks", () => {
 
 test("every scored check belongs to exactly one of AEO, SEO and GEO, with a pass label", () => {
   const scored = Object.keys(ISSUE_INFO).filter((c) => !INFORMATIONAL_CODES.has(c)).sort();
-  const grouped = [AEO_CATEGORIES, SEO_CATEGORIES, GEO_CATEGORIES].flat().flatMap((c) => c.codes);
+  // Informational notes (e.g. "speed not measured") may sit in a category but are never scored.
+  const grouped = [AEO_CATEGORIES, SEO_CATEGORIES, GEO_CATEGORIES]
+    .flat()
+    .flatMap((c) => c.codes)
+    .filter((c) => !INFORMATIONAL_CODES.has(c));
   assert.deepEqual([...grouped].sort(), scored);
   assert.equal(new Set(grouped).size, grouped.length, "a check is listed in more than one report");
   for (const code of grouped) {
     assert.notEqual(passedLabel(code), ISSUE_INFO[code].title, `missing pass label for ${code}`);
   }
+});
+
+test("FAQ block escapes HTML and mirrors the questions in FAQPage markup", async () => {
+  const { buildFaqBlock } = await import("@/lib/aeo/site-fixes");
+  const block = buildFaqBlock([
+    { question: "Is <b>it</b> safe?", answer: "Yes & tested." },
+    { question: "How long?", answer: "Two days." },
+  ]);
+  assert.match(block, /<h3>Is &lt;b&gt;it&lt;\/b&gt; safe\?<\/h3>/);
+  assert.match(block, /<p>Yes &amp; tested\.<\/p>/);
+  const json = JSON.parse(block.split('<script type="application/ld+json">')[1].split("</script>")[0]);
+  assert.equal(json["@type"], "FAQPage");
+  assert.equal(json.mainEntity.length, 2);
+  assert.equal(json.mainEntity[0].name, "Is <b>it</b> safe?");
 });

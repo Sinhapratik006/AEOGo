@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { api, ApiError, errorMessage } from "@/lib/client/api";
 import type { PlanId } from "@/lib/constants";
-import { auditIntervalLabel, PLAN_LIST, PLANS } from "@/lib/plans";
+import { auditIntervalLabel, PLAN_LIST, PLANS, websitesLabel } from "@/lib/plans";
 import { Field, FormError, Spinner } from "../form";
 import { Badge, buttonClasses, CheckIcon, cn } from "../ui";
 
@@ -37,8 +37,9 @@ export function AddWebsiteForm({
       const res = await api<{ checkoutUrl?: string; websiteId?: string }>("/api/websites", {
         body: { url, plan, skipReachabilityCheck },
       });
-      // Free sites activate immediately — no checkout page to visit.
-      if (plan === "free") {
+      // Free sites, and sites added to a free slot of an existing Growth/Pro plan,
+      // activate immediately — no checkout page to visit.
+      if (plan === "free" || !res.checkoutUrl) {
         window.location.assign(res.websiteId ? `/dashboard/websites/${res.websiteId}` : "/dashboard");
         return;
       }
@@ -137,6 +138,10 @@ export function AddWebsiteForm({
                 <span className="mt-3 flex flex-col gap-1.5 text-sm text-ink-600">
                   <span className="flex items-center gap-2">
                     <CheckIcon className="h-4 w-4 text-aurora-600" />
+                    {websitesLabel(option.maxWebsites)}
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <CheckIcon className="h-4 w-4 text-aurora-600" />
                     Up to {option.maxPages.toLocaleString("en-US")} pages
                   </span>
                   <span className="flex items-center gap-2">
@@ -182,7 +187,9 @@ export function AddWebsiteForm({
           <p className="mt-1">
             {selected.priceMonthly === 0
               ? "No payment required. Your website is added immediately and the AEO audit starts on its weekly schedule."
-              : "You&apos;ll complete payment securely with Dodo Payments. The automation starts as soon as it&apos;s confirmed."}
+              : selected.maxWebsites > 1
+                ? `Covers ${selected.maxWebsites} websites. If your current ${selected.name} plan has a free slot, this website is added to it at no extra cost; otherwise you'll complete payment securely with Dodo Payments.`
+                : "You'll complete payment securely with Dodo Payments. The automation starts as soon as it's confirmed."}
           </p>
         </div>
         <button type="submit" disabled={pending} className={buttonClasses("primary", "lg")}>

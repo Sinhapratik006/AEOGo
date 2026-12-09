@@ -1,8 +1,10 @@
 import { desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { websites } from "@/db/schema";
+import { joinSharedSubscription } from "@/lib/billing";
 import { LIVE_SUBSCRIPTION_STATUSES } from "@/lib/constants";
 import { productIdForPlan } from "@/lib/dodo";
+import { automationStartedEmail, sendEmailSafely } from "@/lib/email";
 import { ConfigError } from "@/lib/env";
 import { checkPublicHostname, safeFetch } from "@/lib/net/safe-fetch";
 import { isPlanId } from "@/lib/plans";
@@ -150,6 +152,12 @@ export const POST = withApi(async (req: Request) => {
   }
   if (site.plan !== plan) {
     await db.update(websites).set({ plan, updatedAt: new Date() }).where(eq(websites.id, site.id));
+  }
+
+  // Growth and Pro cover several websites: use a free slot on a plan the customer already pays for.
+  if (await db.transaction((tx) => joinSharedSubscription(tx, site.id, plan))) {
+    await sendEmailSafely(automationStartedEmail(user.email, user.name, site.domain, site.id));
+    return ok({ websiteId: site.id, status: "active", joinedSubscription: true }, 201);
   }
 
   const checkoutUrl = await createCheckoutForWebsite(user, site, plan);

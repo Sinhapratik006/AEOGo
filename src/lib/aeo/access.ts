@@ -20,7 +20,61 @@ export const ANSWER_ENGINE_BOTS = [
 /** Crawlers that collect AI training data. Blocking these is a deliberate choice for some sites. */
 export const TRAINING_BOTS = ["Google-Extended", "Applebot-Extended", "CCBot", "Meta-ExternalAgent"];
 
+/** Search engine crawlers. Bing's index also feeds ChatGPT search and Copilot. */
+export const SEARCH_ENGINE_BOTS = ["Googlebot", "Bingbot"];
+
 export const CRAWLER_TOKEN = "AEOGoBot";
+
+/**
+ * User agents of the AI crawlers that fetch pages for answers, as they announce themselves.
+ * Used to check that a firewall or CDN doesn't turn them away even when robots.txt allows them.
+ */
+const AI_BOT_USER_AGENTS: Array<{ bot: string; userAgent: string }> = [
+  { bot: "GPTBot", userAgent: "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.2; +https://openai.com/gptbot" },
+  { bot: "OAI-SearchBot", userAgent: "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot" },
+  { bot: "ClaudeBot", userAgent: "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ClaudeBot/1.0; +claudebot@anthropic.com" },
+  { bot: "PerplexityBot", userAgent: "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; PerplexityBot/1.0; +https://perplexity.ai/perplexitybot" },
+];
+
+/** Bot-protection pages (Cloudflare, Akamai, Sucuri, DataDome, generic WAFs) served instead of content. */
+const CHALLENGE_PAGE =
+  /<title>\s*(just a moment|attention required|access denied|request rejected|403 forbidden|security check|are you a robot)|challenge-platform|cf-chl-|_incapsula_resource|sucuri website firewall|captcha-delivery\.com/i;
+
+export type BotAccessResult = { bot: string; ok: boolean; detail: string };
+
+/**
+ * Fetches the homepage as each AI crawler and compares the response with a normal visit.
+ * A bot that gets an error, a challenge page or nothing while normal visitors get the page is
+ * being blocked by bot protection (for example Cloudflare's "Block AI bots" setting).
+ */
+export async function checkAiBotAccess(homepageUrl: string): Promise<{ results: BotAccessResult[]; issues: IssueInput[] }> {
+  const results = await Promise.all(
+    AI_BOT_USER_AGENTS.map(async ({ bot, userAgent }): Promise<BotAccessResult> => {
+      try {
+        const res = await safeFetch(homepageUrl, { userAgent, timeoutMs: 15_000, maxBytes: 256 * 1024 });
+        const challenged =
+          (res.headers["cf-mitigated"] ?? "").toLowerCase().includes("challenge") || CHALLENGE_PAGE.test(res.text().slice(0, 20_000));
+        if (res.status >= 400) return { bot, ok: false, detail: `HTTP ${res.status}${challenged ? " (bot challenge)" : ""}` };
+        if (challenged) return { bot, ok: false, detail: "served a bot challenge page" };
+        return { bot, ok: true, detail: `HTTP ${res.status}` };
+      } catch (err) {
+        return { bot, ok: false, detail: `connection failed: ${(err as Error).message}` };
+      }
+    }),
+  );
+  const blocked = results.filter((r) => !r.ok);
+  const issues: IssueInput[] = blocked.length
+    ? [
+        {
+          url: homepageUrl,
+          code: "AI_BOT_FIREWALL_BLOCKED",
+          severity: "high",
+          detail: blocked.map((r) => `${r.bot}: ${r.detail}`).join("; "),
+        },
+      ]
+    : [];
+  return { results, issues };
+}
 
 export interface RobotsInfo {
   url: string;
@@ -30,6 +84,7 @@ export interface RobotsInfo {
   sitemaps: string[];
   blockedAnswerBots: string[];
   blockedTrainingBots: string[];
+  blockedSearchBots: string[];
   crawlDelaySeconds: number | null;
   issues: IssueInput[];
 }
@@ -44,6 +99,7 @@ export async function checkRobots(origin: string): Promise<RobotsInfo> {
     sitemaps: [],
     blockedAnswerBots: [],
     blockedTrainingBots: [],
+    blockedSearchBots: [],
     crawlDelaySeconds: null,
     issues: [],
   };
@@ -94,6 +150,10 @@ export async function checkRobots(origin: string): Promise<RobotsInfo> {
   }
   if (info.blockedTrainingBots.length) {
     issue("AI_TRAINING_BOT_BLOCKED", "medium", `${info.blockedTrainingBots.join(", ")} disallowed`);
+  }
+  info.blockedSearchBots = SEARCH_ENGINE_BOTS.filter((bot) => robot.isAllowed(root, bot) === false);
+  if (info.blockedSearchBots.length) {
+    issue("SEARCH_BOT_BLOCKED", "high", `${info.blockedSearchBots.join(", ")} disallowed`);
   }
   return info;
 }

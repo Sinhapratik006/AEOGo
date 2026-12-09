@@ -1,5 +1,13 @@
 import { safeFetch, type SafeResponse } from "../net/safe-fetch";
-import { ANSWER_ENGINE_BOTS, checkLlmsTxt, checkRobots, discoverSitemapUrls, type RobotsInfo } from "./access";
+import {
+  ANSWER_ENGINE_BOTS,
+  checkAiBotAccess,
+  checkLlmsTxt,
+  checkRobots,
+  discoverSitemapUrls,
+  type BotAccessResult,
+  type RobotsInfo,
+} from "./access";
 import { analyzePage, type IssueInput, type PageRecord } from "./analyze";
 
 const SKIP_EXTENSIONS =
@@ -9,6 +17,8 @@ const SLOW_RESPONSE_MS = 1_500;
 const VERY_SLOW_RESPONSE_MS = 3_000;
 /** At most this many affected URLs are recorded per duplicate title/description. */
 const MAX_DUPLICATE_URLS = 20;
+/** At most this many bad sitemap entries are recorded. */
+const MAX_SITEMAP_FINDINGS = 50;
 
 export interface CrawledPage {
   record: PageRecord;
@@ -42,6 +52,8 @@ export interface CrawlResult {
   pagesCrawled: number;
   siteIssues: IssueInput[];
   robots: RobotsInfo | null;
+  /** How the homepage responds to each AI crawler's user agent. */
+  botAccess: BotAccessResult[];
   sitemapFound: boolean;
   llmsTxtExists: boolean;
   homepage: PageRecord | null;
@@ -104,6 +116,7 @@ export async function crawlSite(siteUrl: string, options: CrawlOptions, callback
     pagesCrawled: 0,
     siteIssues,
     robots: null,
+    botAccess: [],
     sitemapFound: false,
     llmsTxtExists: false,
     homepage: null,
@@ -150,6 +163,14 @@ export async function crawlSite(siteUrl: string, options: CrawlOptions, callback
   result.robots = robots;
   siteIssues.push(...robots.issues);
 
+  // robots.txt can allow AI crawlers while a firewall or CDN still turns them away.
+  if (homepageRes.status < 400) {
+    await callbacks.onProgress(0, "Testing whether AI crawlers get through your firewall");
+    const botAccess = await checkAiBotAccess(homepageRes.url);
+    result.botAccess = botAccess.results;
+    siteIssues.push(...botAccess.issues);
+  }
+
   await callbacks.onProgress(0, "Reading your sitemap");
   const sitemap = await discoverSitemapUrls(origin, robots.sitemaps, options.maxPages * 3);
   result.sitemapFound = sitemap.found;
@@ -164,6 +185,15 @@ export async function crawlSite(siteUrl: string, options: CrawlOptions, callback
   const queue: string[] = [];
   const queued = new Set<string>();
   const seen = new Set<string>();
+  /** The first page found linking to each URL, so broken links can name the page to edit. */
+  const linkedFrom = new Map<string, string>();
+  const inSitemap = new Set(sitemap.urls.map((u) => normalizeUrl(u)).filter((u): u is string => Boolean(u)));
+  const sitemapFindings: IssueInput[] = [];
+  const sitemapProblem = (url: string, detail: string) => {
+    if (inSitemap.has(url) && sitemapFindings.length < MAX_SITEMAP_FINDINGS) {
+      sitemapFindings.push({ url, code: "SEO_SITEMAP_BAD_URL", severity: "medium", detail });
+    }
+  };
   const titles = new Map<string, string[]>();
   const descriptions = new Map<string, string[]>();
   const remember = (map: Map<string, string[]>, key: string, url: string) => {
@@ -173,9 +203,12 @@ export async function crawlSite(siteUrl: string, options: CrawlOptions, callback
     map.set(key.toLowerCase(), urls);
   };
 
-  const enqueue = (raw: string) => {
+  const enqueue = (raw: string, from?: string) => {
     const normalized = normalizeUrl(raw);
-    if (!normalized || queued.has(normalized) || seen.has(normalized)) return;
+    if (!normalized) return;
+    // Only URLs already queued (or about to be) get a referrer, so this map stays as small as the queue.
+    if (from && queued.has(normalized) && !linkedFrom.has(normalized)) linkedFrom.set(normalized, from);
+    if (queued.has(normalized) || seen.has(normalized)) return;
     const url = new URL(normalized);
     if (!allowedHosts.has(url.hostname)) return;
     // Query-string variants (filters, sorting, tracking) are skipped to avoid crawl traps.
@@ -184,11 +217,13 @@ export async function crawlSite(siteUrl: string, options: CrawlOptions, callback
     if (queue.length >= options.maxPages * 20) return;
     queued.add(normalized);
     queue.push(normalized);
+    if (from && normalized !== from) linkedFrom.set(normalized, from);
   };
 
   const processResponse = async (requestedUrl: string, res: SafeResponse, elapsedMs: number) => {
     const finalUrl = normalizeUrl(res.url) ?? requestedUrl;
     if (finalUrl !== requestedUrl) {
+      if (res.status < 400) sitemapProblem(requestedUrl, `redirects to ${finalUrl}; list the final URL instead`);
       if (seen.has(finalUrl)) return; // Redirected to a page we already processed.
       seen.add(finalUrl);
       if (!allowedHosts.has(new URL(finalUrl).hostname) && requestedUrl !== homepageUrl) return;
@@ -196,9 +231,18 @@ export async function crawlSite(siteUrl: string, options: CrawlOptions, callback
 
     if (res.status >= 400) {
       result.pagesCrawled++;
+      sitemapProblem(requestedUrl, `returns HTTP ${res.status}`);
+      const referrer = linkedFrom.get(requestedUrl);
       await callbacks.onPage({
         record: emptyRecord(finalUrl, res.status),
-        issues: [{ url: finalUrl, code: "HTTP_ERROR", severity: "high", detail: `HTTP ${res.status}` }],
+        issues: [
+          {
+            url: finalUrl,
+            code: "HTTP_ERROR",
+            severity: "high",
+            detail: `HTTP ${res.status}${referrer ? `, linked from ${referrer}` : inSitemap.has(requestedUrl) ? ", listed in your sitemap" : ""}`,
+          },
+        ],
       });
       return;
     }
@@ -226,6 +270,8 @@ export async function crawlSite(siteUrl: string, options: CrawlOptions, callback
     if (!analysis.record.noindex) {
       remember(titles, analysis.record.title, finalUrl);
       remember(descriptions, analysis.record.description, finalUrl);
+    } else {
+      sitemapProblem(requestedUrl, "is set to noindex; remove it from the sitemap or make it indexable");
     }
 
     // Page-level AI access, only meaningful when the site as a whole is open to these bots.
@@ -237,7 +283,7 @@ export async function crawlSite(siteUrl: string, options: CrawlOptions, callback
       }
     }
 
-    for (const link of analysis.links) enqueue(link);
+    for (const link of analysis.links) enqueue(link, finalUrl);
     if (!result.homepage) result.homepage = analysis.record;
     if (!analysis.record.noindex && result.pages.length < 200) {
       result.pages.push({ url: finalUrl, title: analysis.record.title, description: analysis.record.description });
@@ -289,9 +335,12 @@ export async function crawlSite(siteUrl: string, options: CrawlOptions, callback
     } catch (err) {
       consecutiveFailures++;
       result.pagesCrawled++;
+      const referrer = linkedFrom.get(url);
       await callbacks.onPage({
         record: emptyRecord(url, 0),
-        issues: [{ url, code: "FETCH_FAILED", severity: "high", detail: (err as Error).message }],
+        issues: [
+          { url, code: "FETCH_FAILED", severity: "high", detail: `${(err as Error).message}${referrer ? ` (linked from ${referrer})` : ""}` },
+        ],
       });
       if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
         siteIssues.push({
@@ -315,6 +364,7 @@ export async function crawlSite(siteUrl: string, options: CrawlOptions, callback
   siteIssues.push(
     ...duplicateIssues(titles, "SEO_DUPLICATE_TITLE", "medium"),
     ...duplicateIssues(descriptions, "SEO_DUPLICATE_DESCRIPTION", "low"),
+    ...sitemapFindings,
   );
   result.ok = true;
   return result;

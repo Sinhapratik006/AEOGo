@@ -6,7 +6,7 @@ import { auditIntervalLabel, PLAN_LIST } from "@/lib/plans";
 export const metadata: Metadata = {
   title: "Pricing",
   description:
-    "AEOGo plans start at $29/month per website: automated AEO audits, AI-written fixes, llms.txt and schema generation, and continuous monitoring.",
+    "AEOGo plans start at $19/month: automated AEO audits, AI-written fixes, llms.txt and schema generation, and continuous monitoring.",
 };
 
 const ROWS: Array<{ label: string; value: (plan: (typeof PLAN_LIST)[number]) => string }> = [
@@ -26,7 +26,7 @@ export default function PricingPage() {
         <div className="mx-auto max-w-6xl px-4 pt-16 pb-10 text-center sm:px-6">
           <h1 className="text-4xl font-bold tracking-tight text-ink-900 sm:text-5xl">Pricing</h1>
           <p className="mx-auto mt-4 max-w-2xl text-lg text-ink-600">
-            One plan per website. Start with the free plan, or subscribe and enter your URL — the AEO automation starts immediately.
+            Growth covers 2 websites and Pro covers 3 on a single subscription. Start with the free plan, or subscribe and enter your URL — the AEO automation starts immediately.
           </p>
         </div>
       </section>

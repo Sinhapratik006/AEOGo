@@ -24,9 +24,37 @@ export function aiEnabled(): boolean {
 }
 
 export function aiModel(): string {
-  if (aiProvider() === "openai") return process.env.OPENAI_MODEL || "gpt-5.5";
+  return modelFor(aiProvider() ?? "anthropic");
+}
+
+export function modelFor(provider: AiProvider): string {
+  if (provider === "openai") return process.env.OPENAI_MODEL || "gpt-5.5";
   return process.env.ANTHROPIC_MODEL || "claude-sonnet-5-5";
 }
+
+/**
+ * AI search engines used for the real-visibility check: every vendor with a key, so customers
+ * see how both ChatGPT-style and Claude-style search treat them. VISIBILITY_ENGINES=anthropic,openai
+ * narrows the list (e.g. to control cost).
+ */
+export function visibilityEngines(): AiProvider[] {
+  const available: AiProvider[] = [];
+  if (process.env.ANTHROPIC_API_KEY) available.push("anthropic");
+  if (process.env.OPENAI_API_KEY) available.push("openai");
+  const wanted = (process.env.VISIBILITY_ENGINES ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  const chosen = wanted.length ? available.filter((p) => wanted.includes(p)) : available;
+  if (chosen.length) return chosen;
+  const fallback = aiProvider();
+  return fallback ? [fallback] : [];
+}
+
+export const ENGINE_LABEL: Record<AiProvider, string> = {
+  anthropic: "Claude search",
+  openai: "ChatGPT search",
+};
 
 /**
  * OpenAI only accepts `reasoning.effort` on reasoning models (o-series, gpt-5+).

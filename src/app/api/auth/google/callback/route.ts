@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { safeNextPath } from "@/lib/url";
+import { appUrl } from "@/lib/env";
 import { clientIp } from "@/lib/server/api";
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
@@ -29,7 +30,7 @@ function clearOAuthCookies(cookieStore: CookieStore): void {
 function loginError(message: string, next: string | null, req: Request): NextResponse {
   const params = new URLSearchParams({ error: message });
   if (next) params.set("next", next);
-  return NextResponse.redirect(new URL(`/login?${params.toString()}`, req.url).toString(), 302);
+  return NextResponse.redirect(new URL(`/login?${params.toString()}`, appUrl()).toString(), 302);
 }
 
 /**
@@ -132,7 +133,7 @@ async function handleCallback(
       .set({ googleId: googleUser.id, updatedAt: new Date() })
       .where(eq(users.id, sessionUser.id));
     clearOAuthCookies(cookieStore);
-    return NextResponse.redirect(new URL(next ?? "/dashboard/settings", req.url).toString(), 302);
+    return NextResponse.redirect(new URL(next ?? "/dashboard/settings", appUrl()).toString(), 302);
   }
 
   // Sign-in / sign-up flow.
@@ -191,5 +192,5 @@ async function handleCallback(
   });
 
   clearOAuthCookies(cookieStore);
-  return NextResponse.redirect(new URL(next ?? "/dashboard", req.url).toString(), 302);
+  return NextResponse.redirect(new URL(next ?? "/dashboard", appUrl()).toString(), 302);
 }

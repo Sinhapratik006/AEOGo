@@ -29,7 +29,7 @@ export default function BillingPage() {
     <>
       <PageHeader
         title="Billing"
-        description="Each website has its own subscription. Payments, invoices and payment methods are managed by Dodo Payments."
+        description="Starter covers one website per subscription, Growth covers 2 and Pro covers 3. Payments, invoices and payment methods are managed by Dodo Payments."
       />
       <Suspense fallback={<Skeleton className="h-64" />}>
         <BillingView />

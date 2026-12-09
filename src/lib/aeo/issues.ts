@@ -50,8 +50,56 @@ export const ISSUE_INFO: Record<string, IssueInfo> = {
   LLMS_TXT_MISSING: {
     scope: "site",
     title: "No llms.txt file",
-    why: "llms.txt is an emerging standard that gives AI assistants a curated map of your most important pages.",
-    fix: "Publish the generated llms.txt from the Fixes tab at the root of your site (/llms.txt).",
+    why: "llms.txt is a proposed standard that gives AI assistants a curated map of your key pages. It's optional and low impact: no major AI provider has confirmed they read it yet, but it takes two minutes to add.",
+    fix: "Optional: publish the generated llms.txt from the Fixes tab at the root of your site (/llms.txt). Fix everything else first.",
+  },
+  AI_BOT_FIREWALL_BLOCKED: {
+    scope: "site",
+    title: "Firewall or CDN blocks AI crawlers",
+    why: "Your robots.txt may allow AI crawlers, but your firewall, CDN or bot protection turns them away. Cloudflare and other CDNs now block AI bots by default on many plans. Blocked crawlers can't read your pages, so those assistants can't cite you.",
+    fix: "In Cloudflare: Security → Bots, turn off \"Block AI bots\" / AI Scrapers and Crawlers, and allow verified bots (or check AI Crawl Control). On other CDNs or WAFs (Sucuri, Wordfence, Akamai), allow-list GPTBot, OAI-SearchBot, ClaudeBot and PerplexityBot. Then run a new audit to confirm.",
+  },
+  SEARCH_BOT_BLOCKED: {
+    scope: "site",
+    title: "Search engine crawler blocked by robots.txt",
+    why: "Googlebot or Bingbot can't crawl your site, so it can't rank. Bing's index also powers ChatGPT search and Microsoft Copilot, so blocking Bingbot hides you from them too.",
+    fix: "Remove the Disallow rules for these crawlers. The suggested robots.txt in the Fixes tab allows them.",
+  },
+  SEO_SITEMAP_BAD_URL: {
+    scope: "site",
+    title: "Sitemap lists broken, redirected or noindex pages",
+    why: "Search engines trust sitemaps less when they list URLs that error, redirect or are marked noindex, and they waste crawl time on them.",
+    fix: "List only the final, indexable URL of each page in your sitemap. Most CMS and SEO plugins regenerate the sitemap automatically once the pages are fixed.",
+  },
+  SEO_CWV_LCP: {
+    scope: "page",
+    title: "Slow Largest Contentful Paint (Core Web Vitals)",
+    why: "LCP is how long the main content takes to appear. It's one of Google's Core Web Vitals ranking signals, and slow pages lose visitors.",
+    fix: "Compress and resize the main image (WebP/AVIF), preload it, avoid lazy-loading it, cut render-blocking CSS and JavaScript, and use a CDN or caching.",
+  },
+  SEO_CWV_INP: {
+    scope: "page",
+    title: "Slow Interaction to Next Paint (Core Web Vitals)",
+    why: "INP measures how quickly the page responds when people tap or click. It's a Core Web Vitals ranking signal.",
+    fix: "Break up long JavaScript tasks, remove unused scripts and heavy third-party widgets, and defer non-essential work.",
+  },
+  SEO_CWV_CLS: {
+    scope: "page",
+    title: "Layout shifts while loading (Core Web Vitals)",
+    why: "CLS measures how much the page jumps around as it loads. It's a Core Web Vitals ranking signal and frustrates visitors.",
+    fix: "Set width and height on images and videos, reserve space for ads and embeds, and avoid inserting content above what's already shown.",
+  },
+  SEO_MOBILE_PERFORMANCE: {
+    scope: "page",
+    title: "Poor mobile performance score",
+    why: "Google ranks the mobile version of your site. A Lighthouse score under 50 means the page is slow on a typical phone.",
+    fix: "Open the page in PageSpeed Insights (pagespeed.web.dev) for the exact list of fixes, starting with images and JavaScript.",
+  },
+  SPEED_NOT_MEASURED: {
+    scope: "site",
+    title: "Page speed couldn't be measured this time",
+    why: "Google PageSpeed Insights didn't return results, so Core Web Vitals weren't checked in this audit.",
+    fix: "Nothing to do. It's retried every audit. (Site owners: set PAGESPEED_API_KEY for reliable measurements.)",
   },
   HOMEPAGE_REDIRECTS_OFFSITE: {
     scope: "site",
@@ -320,7 +368,7 @@ export const ISSUE_INFO: Record<string, IssueInfo> = {
 };
 
 /** Codes that are informational only and never affect the score. */
-export const INFORMATIONAL_CODES = new Set(["CRAWL_TIME_LIMIT"]);
+export const INFORMATIONAL_CODES = new Set(["CRAWL_TIME_LIMIT", "SPEED_NOT_MEASURED"]);
 
 /** Checks added for the SEO tab (by code prefix). */
 export const SEO_ONLY_CODES = new Set(Object.keys(ISSUE_INFO).filter((code) => code.startsWith("SEO_")));
@@ -328,7 +376,13 @@ export const SEO_ONLY_CODES = new Set(Object.keys(ISSUE_INFO).filter((code) => c
 /** Checks added for the GEO tab (by code prefix). */
 export const GEO_ONLY_CODES = new Set(Object.keys(ISSUE_INFO).filter((code) => code.startsWith("GEO_")));
 
-type Category = { id: string; label: string; codes: string[] };
+type Category = {
+  id: string;
+  label: string;
+  codes: string[];
+  /** Informational code meaning this category wasn't measured, so its checks mustn't show as passed. */
+  unmeasuredCode?: string;
+};
 
 /*
  * Every scored check belongs to exactly one report, so AEO, SEO and GEO never show the
@@ -343,7 +397,14 @@ export const AEO_CATEGORIES: Category[] = [
   {
     id: "access",
     label: "AI crawler access",
-    codes: ["AI_BOT_BLOCKED", "AI_TRAINING_BOT_BLOCKED", "AI_BOT_BLOCKED_PAGE", "LLMS_TXT_MISSING", "JS_DEPENDENT_CONTENT"],
+    codes: [
+      "AI_BOT_BLOCKED",
+      "AI_BOT_FIREWALL_BLOCKED",
+      "AI_TRAINING_BOT_BLOCKED",
+      "AI_BOT_BLOCKED_PAGE",
+      "JS_DEPENDENT_CONTENT",
+      "LLMS_TXT_MISSING",
+    ],
   },
   {
     id: "answers",
@@ -362,7 +423,19 @@ export const SEO_CATEGORIES: Category[] = [
   {
     id: "indexing",
     label: "Crawling & indexing",
-    codes: ["ROBOTS_UNREADABLE", "ROBOTS_MISSING", "SITEMAP_MISSING", "NOINDEX", "CANONICAL_MISSING", "SEO_CANONICAL_OFFSITE", "HTTP_ERROR", "FETCH_FAILED", "HOMEPAGE_REDIRECTS_OFFSITE"],
+    codes: [
+      "SEARCH_BOT_BLOCKED",
+      "ROBOTS_UNREADABLE",
+      "ROBOTS_MISSING",
+      "SITEMAP_MISSING",
+      "SEO_SITEMAP_BAD_URL",
+      "NOINDEX",
+      "CANONICAL_MISSING",
+      "SEO_CANONICAL_OFFSITE",
+      "HTTP_ERROR",
+      "FETCH_FAILED",
+      "HOMEPAGE_REDIRECTS_OFFSITE",
+    ],
   },
   {
     id: "onpage",
@@ -378,6 +451,12 @@ export const SEO_CATEGORIES: Category[] = [
     id: "technical",
     label: "Security, speed & mobile",
     codes: ["SEO_NOT_HTTPS", "SEO_HTTP_NOT_REDIRECTED", "SEO_MIXED_CONTENT", "SEO_VIEWPORT_MISSING", "SEO_SLOW_RESPONSE", "SEO_REDIRECT_CHAIN", "SEO_IMG_DIMENSIONS_MISSING", "SEO_LARGE_PAGE", "SEO_LANG_MISSING"],
+  },
+  {
+    id: "vitals",
+    label: "Core Web Vitals (Google PageSpeed)",
+    codes: ["SEO_CWV_LCP", "SEO_CWV_INP", "SEO_CWV_CLS", "SEO_MOBILE_PERFORMANCE", "SPEED_NOT_MEASURED"],
+    unmeasuredCode: "SPEED_NOT_MEASURED",
   },
   {
     id: "social",
@@ -417,6 +496,13 @@ const PASSED_LABELS: Record<string, string> = {
   AI_BOT_BLOCKED: "AI answer engines allowed",
   AI_TRAINING_BOT_BLOCKED: "AI training crawlers allowed",
   AI_BOT_BLOCKED_PAGE: "Every page open to AI crawlers",
+  AI_BOT_FIREWALL_BLOCKED: "AI crawlers get through your firewall/CDN",
+  SEARCH_BOT_BLOCKED: "Googlebot and Bingbot allowed",
+  SEO_SITEMAP_BAD_URL: "Sitemap lists only live, indexable pages",
+  SEO_CWV_LCP: "Fast Largest Contentful Paint",
+  SEO_CWV_INP: "Responsive to taps and clicks (INP)",
+  SEO_CWV_CLS: "Stable layout while loading (CLS)",
+  SEO_MOBILE_PERFORMANCE: "Good mobile performance score",
   ROBOTS_UNREADABLE: "robots.txt readable",
   ROBOTS_MISSING: "robots.txt present",
   SITEMAP_MISSING: "XML sitemap found",

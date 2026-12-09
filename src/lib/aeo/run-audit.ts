@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { audits, drafts, issues, pages, users, websites, type Website } from "@/db/schema";
@@ -6,24 +6,50 @@ import { isAutomationStatus, type DraftField, type Severity } from "../constants
 import { auditReadyEmail, sendEmailSafely } from "../email";
 import { envInt } from "../env";
 import { PLANS, type Plan } from "../plans";
-import { AiAuthError, aiEnabled, draftMetadata } from "./ai-drafts";
+import { AiAuthError, aiEnabled, draftAnswerContent, draftMetadata } from "./ai-drafts";
 import { aiProviderLabel } from "./ai-provider";
 import type { IssueInput } from "./analyze";
 import { crawlSite, type CrawlResult } from "./crawl";
-import { AEO_CODES } from "./issues";
+import { AEO_CODES, issueInfo } from "./issues";
+import { measureSpeed } from "./pagespeed";
 import { overallScore, scorePage, scoreSite } from "./score";
 import { geoScore, seoScore, type SeoIssueRow } from "./seo";
 import { measureVisibility, type VisibilityReport } from "./visibility";
-import { buildLlmsTxt, buildOrganizationJsonLd, buildRobotsTxtSuggestion, guessSiteName } from "./site-fixes";
+import { buildFaqBlock, buildLlmsTxt, buildOrganizationJsonLd, buildRobotsTxtSuggestion, guessSiteName } from "./site-fixes";
 
 const HEARTBEAT_INTERVAL_MS = 5_000;
 const FAILURE_RETRY_HOURS = 6;
 const SITE_FIX_FIELDS: DraftField[] = ["robots_txt", "llms_txt", "jsonld"];
+/** Problems that stop engines reading the site at all; the visibility action plan tackles these first. */
+const BLOCKER_CODES = ["AI_BOT_BLOCKED", "AI_BOT_FIREWALL_BLOCKED", "SEARCH_BOT_BLOCKED", "NOINDEX", "JS_DEPENDENT_CONTENT", "ROBOTS_UNREADABLE"];
 
 type Beat = (pagesCrawled: number, message: string, force?: boolean) => Promise<boolean>;
 
+/** One line per blocker type, e.g. "Page is set to noindex: 4 pages (https://...)". */
+function describeBlockers(rows: SeoIssueRow[], details: Map<string, string | null>): string[] {
+  const out: string[] = [];
+  for (const code of BLOCKER_CODES) {
+    const hits = rows.filter((r) => r.code === code);
+    if (!hits.length) continue;
+    const detail = details.get(code);
+    out.push(`${issueInfo(code).title}: ${hits.length === 1 ? hits[0].url : `${hits.length} pages, e.g. ${hits[0].url}`}${detail ? ` (${detail})` : ""}`);
+  }
+  return out;
+}
+
+/** The latest completed visibility report, whose questions this audit keeps tracking. */
+async function previousVisibility(websiteId: string): Promise<VisibilityReport | null> {
+  const [row] = await getDb()
+    .select({ visibility: audits.visibility })
+    .from(audits)
+    .where(and(eq(audits.websiteId, websiteId), eq(audits.status, "completed"), sql`${audits.visibility}->>'status' = 'completed'`))
+    .orderBy(desc(audits.finishedAt))
+    .limit(1);
+  return row?.visibility ?? null;
+}
+
 /** Asks AI search real customer questions to measure whether the site is actually found and cited. */
-async function runVisibility(website: Website, plan: Plan, crawl: CrawlResult, beat: Beat): Promise<VisibilityReport> {
+async function runVisibility(website: Website, plan: Plan, crawl: CrawlResult, blockers: string[], beat: Beat): Promise<VisibilityReport> {
   const origin = crawl.origin;
   const site = {
     origin,
@@ -32,9 +58,15 @@ async function runVisibility(website: Website, plan: Plan, crawl: CrawlResult, b
     homepageDescription: crawl.homepage?.description ?? "",
     homepageText: crawl.homepage?.textExcerpt ?? "",
     pages: crawl.pages,
+    blockers,
   };
   try {
-    return await measureVisibility(site, plan.visibilityQuestions, (message) => beat(crawl.pagesCrawled, message, true));
+    const previous = await previousVisibility(website.id);
+    return await measureVisibility(
+      site,
+      { questionCount: plan.visibilityQuestions, runsPerQuestion: plan.visibilityRuns, previous },
+      (message) => beat(crawl.pagesCrawled, message, true),
+    );
   } catch (err) {
     console.error(`[audit] visibility check for ${website.domain} failed`, err);
     return {
@@ -139,6 +171,8 @@ async function executeAudit(auditId: string, website: Website): Promise<void> {
   // Kept to compute the SEO and GEO scores once the crawl is done.
   const pageUrls: string[] = [];
   const allIssues: SeoIssueRow[] = [];
+  /** First detail seen for each blocker code, to explain it in the visibility action plan. */
+  const blockerDetails = new Map<string, string | null>();
   let lastBeat = 0;
   let stopped = false;
 
@@ -171,7 +205,10 @@ async function executeAudit(auditId: string, website: Website): Promise<void> {
         const score = scorePage(aeoIssues);
         pageScores.push(score);
         pageUrls.push(record.url);
-        for (const i of pageIssues) allIssues.push({ url: i.url, code: i.code, severity: i.severity });
+        for (const i of pageIssues) {
+          allIssues.push({ url: i.url, code: i.code, severity: i.severity });
+          if (BLOCKER_CODES.includes(i.code) && !blockerDetails.has(i.code)) blockerDetails.set(i.code, i.detail);
+        }
         for (const issue of aeoIssues) counts[issue.severity]++;
         await db.transaction(async (tx) => {
           await tx.insert(pages).values({
@@ -216,12 +253,35 @@ async function executeAudit(auditId: string, website: Website): Promise<void> {
   }
 
   const score = overallScore(pageScores, scoreSite(scoredSiteIssues));
-  for (const i of crawl.siteIssues) allIssues.push({ url: i.url, code: i.code, severity: i.severity });
+  for (const i of crawl.siteIssues) {
+    allIssues.push({ url: i.url, code: i.code, severity: i.severity });
+    if (!blockerDetails.has(i.code)) blockerDetails.set(i.code, i.detail);
+  }
+  const blockers = describeBlockers(allIssues, blockerDetails);
+
+  // Core Web Vitals and real AI visibility both call outside services, so they run side by side.
+  await beat(crawl.pagesCrawled, "Measuring Core Web Vitals and asking AI search about you", true);
+  const speedUrls = crawl.pages.slice(0, Math.max(0, plan.speedChecks)).map((p) => p.url);
+  const [speed, visibility] = await Promise.all([
+    measureSpeed(speedUrls).catch((err: unknown) => {
+      console.warn(`[audit ${auditId}] PageSpeed check failed:`, (err as Error).message);
+      return { results: [], issues: [] as IssueInput[] };
+    }),
+    runVisibility(website, plan, crawl, blockers, beat),
+  ]);
+  if (speed.issues.length) {
+    await db.insert(issues).values(speed.issues.map((i) => toIssueRow(auditId, i)));
+    for (const i of speed.issues) allIssues.push({ url: i.url, code: i.code, severity: i.severity });
+  }
   const seo = seoScore(pageUrls, allIssues);
   const geo = geoScore(pageUrls, allIssues);
-  const visibility = await runVisibility(website, plan, crawl, beat);
+
   await beat(crawl.pagesCrawled, "Writing your fixes", true);
-  const draftsCreated = (await writeSiteFixes(auditId, website, crawl)) + (await writeMetaDrafts(auditId, website, plan, crawl, beat));
+  const customerQuestions = visibility.status === "completed" ? visibility.questions.map((q) => q.question) : [];
+  const draftsCreated =
+    (await writeSiteFixes(auditId, website, crawl)) +
+    (await writeMetaDrafts(auditId, website, plan, crawl, beat)) +
+    (await writeContentDrafts(auditId, website, plan, crawl, customerQuestions, beat));
 
   const finishedAt = new Date();
   const completed = await db.transaction(async (tx) => {
@@ -288,11 +348,12 @@ async function writeSiteFixes(auditId: string, website: Website, crawl: CrawlRes
 
   if (crawl.robots) {
     const robots = crawl.robots;
+    const blockedBots = [...robots.blockedAnswerBots, ...robots.blockedSearchBots];
     const suggestion = buildRobotsTxtSuggestion({
       origin,
       currentContent: robots.content,
       exists: robots.exists,
-      blockedBots: robots.blockedAnswerBots,
+      blockedBots,
       sitemapUrl: crawl.sitemapFound ? (robots.sitemaps[0] ?? `${origin}/sitemap.xml`) : null,
     });
     if (suggestion) {
@@ -302,7 +363,7 @@ async function writeSiteFixes(auditId: string, website: Website, crawl: CrawlRes
         proposed: suggestion,
         currentValue: robots.exists ? robots.content.slice(0, 20_000) : null,
         rationale: robots.exists
-          ? `Lets ${robots.blockedAnswerBots.join(", ")} read your site so AI answer engines can cite it, while keeping your other rules.`
+          ? `Lets ${blockedBots.join(", ")} read your site so search and AI answer engines can rank and cite it, while keeping your other rules.`
           : "Adds a robots.txt that allows crawlers and points them to your sitemap. Upload it to the root of your site.",
       });
     }
@@ -464,6 +525,103 @@ async function writeMetaDrafts(auditId: string, website: Website, plan: Plan, cr
       }
       consecutiveErrors++;
       console.warn(`[audit ${auditId}] AI draft failed for ${page.url}:`, (err as Error).message);
+      if (consecutiveErrors >= 5) stop = true;
+    }
+  });
+  return created;
+}
+
+/** Words of visible text a page needs before an answer summary or FAQ is worth writing. */
+const CONTENT_DRAFT_MIN_WORDS = 250;
+
+/**
+ * GEO content fixes: an answer-first summary and an FAQ section (with FAQPage markup) for the
+ * pages AI engines find hardest to quote. Returns the number of pages drafted.
+ */
+async function writeContentDrafts(
+  auditId: string,
+  website: Website,
+  plan: Plan,
+  crawl: CrawlResult,
+  customerQuestions: string[],
+  beat: Beat,
+): Promise<number> {
+  if (!aiEnabled() || plan.contentDraftsPerAudit <= 0) return 0;
+  const db = getDb();
+
+  // Pages that bury the answer or have no question-led structure, worst first.
+  const candidates = await db.execute<{ url: string; title: string | null; text: string | null; problems: number }>(sql`
+    select p.url, p.title, p.text_excerpt as text, count(distinct i.code)::int as problems
+    from pages p
+    join issues i on i.audit_id = p.audit_id and i.url = p.url
+    where p.audit_id = ${auditId}
+      and p.status_code between 200 and 399
+      and coalesce(p.words, 0) >= ${CONTENT_DRAFT_MIN_WORDS}
+      and i.code in ('NO_ANSWER_FIRST', 'GEO_NO_QUESTION_HEADINGS', 'GEO_NO_LISTS_OR_TABLES', 'GEO_LONG_PARAGRAPHS')
+    group by p.id
+    order by count(distinct i.code) desc, p.id
+    limit ${plan.contentDraftsPerAudit * 3}
+  `);
+  if (candidates.rows.length === 0) return 0;
+
+  // A page keeps its existing draft (pending or applied) until its text changes.
+  const urls = candidates.rows.map((r) => r.url);
+  const existing = await db
+    .select({ url: drafts.url, currentValue: drafts.currentValue })
+    .from(drafts)
+    .where(and(eq(drafts.websiteId, website.id), inArray(drafts.url, urls), inArray(drafts.field, ["answer_summary", "faq"])));
+  const fingerprint = (text: string | null) => (text ?? "").slice(0, 300);
+  const drafted = new Set(existing.map((d) => `${d.url}\u0000${d.currentValue ?? ""}`));
+  const todo = candidates.rows.filter((p) => !drafted.has(`${p.url}\u0000${fingerprint(p.text)}`)).slice(0, plan.contentDraftsPerAudit);
+
+  let created = 0;
+  let consecutiveErrors = 0;
+  let stop = false;
+  await runPool(todo, 3, async (page) => {
+    if (stop) return;
+    try {
+      const draft = await draftAnswerContent({
+        url: page.url,
+        title: page.title ?? "",
+        text: page.text ?? "",
+        customerQuestions,
+      });
+      consecutiveErrors = 0;
+      const needsReview = draft.unsupportedClaims.length > 0;
+      const rationale = needsReview
+        ? `${draft.rationale} Review before publishing: may contain unsupported claims (${draft.unsupportedClaims.join("; ")}).`
+        : draft.rationale;
+      const rows: Array<typeof drafts.$inferInsert> = [];
+      // currentValue holds the start of the page text, so the page is redrafted only when it changes.
+      if (draft.answerSummary) {
+        rows.push({ websiteId: website.id, auditId, url: page.url, field: "answer_summary", currentValue: fingerprint(page.text), proposed: draft.answerSummary, rationale, needsReview });
+      }
+      if (draft.faqs.length >= 2) {
+        rows.push({ websiteId: website.id, auditId, url: page.url, field: "faq", currentValue: fingerprint(page.text), proposed: buildFaqBlock(draft.faqs), rationale, needsReview });
+      }
+      if (!rows.length) return;
+      await db.transaction(async (tx) => {
+        await tx
+          .delete(drafts)
+          .where(
+            and(
+              eq(drafts.websiteId, website.id),
+              eq(drafts.url, page.url),
+              inArray(drafts.field, ["answer_summary", "faq"]),
+              eq(drafts.status, "draft"),
+            ),
+          );
+        await tx.insert(drafts).values(rows);
+      });
+      created++;
+      if (!(await beat(crawl.pagesCrawled, `Writing answer & FAQ fixes (${created}/${todo.length})`))) stop = true;
+    } catch (err) {
+      if (err instanceof AiAuthError) {
+        stop = true;
+        return;
+      }
+      consecutiveErrors++;
+      console.warn(`[audit ${auditId}] content draft failed for ${page.url}:`, (err as Error).message);
       if (consecutiveErrors >= 5) stop = true;
     }
   });

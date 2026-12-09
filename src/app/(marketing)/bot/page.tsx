@@ -23,6 +23,11 @@ export default function BotPage() {
         <li>Requests are spaced out (and slowed further if robots.txt sets a crawl-delay for AEOGoBot).</li>
         <li>Each audit is limited to the page allowance of the customer&apos;s plan.</li>
         <li>It stops after repeated errors, so it never hammers a struggling server.</li>
+        <li>
+          Once per audit it requests the homepage four more times using the user agents of GPTBot, OAI-SearchBot,
+          ClaudeBot and PerplexityBot. This is how it tells the site owner whether their firewall or CDN blocks AI
+          crawlers. These requests come from our servers, not from OpenAI, Anthropic or Perplexity.
+        </li>
       </ul>
       <h2>Questions or concerns</h2>
       <p>

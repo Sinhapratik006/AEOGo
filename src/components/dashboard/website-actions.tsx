@@ -73,7 +73,12 @@ export function CheckoutButton({ websiteId, label, variant = "primary" }: { webs
     <ActionButton
       variant={variant}
       onAction={async () => {
-        const res = await api<{ checkoutUrl: string }>(`/api/websites/${websiteId}/checkout`, { body: {} });
+        const res = await api<{ checkoutUrl?: string }>(`/api/websites/${websiteId}/checkout`, { body: {} });
+        // No checkout URL: the website joined a free slot of an existing Growth/Pro plan.
+        if (!res.checkoutUrl) {
+          window.location.reload();
+          return;
+        }
         window.location.assign(res.checkoutUrl);
         await new Promise(() => undefined); // Keep the spinner while the browser navigates away.
       }}
@@ -83,18 +88,22 @@ export function CheckoutButton({ websiteId, label, variant = "primary" }: { webs
   );
 }
 
-export function CancelPlanButton({ websiteId }: { websiteId: string }) {
+export function CancelPlanButton({ websiteId, sharedFrom }: { websiteId: string; sharedFrom?: string }) {
   const router = useRouter();
   return (
     <ActionButton
       variant="danger"
-      confirmText="Cancel this plan? It stays active until the end of the current billing period, then automation stops."
+      confirmText={
+        sharedFrom
+          ? `Remove this website from the plan you pay for on ${sharedFrom}? Automation stops now and the slot becomes free for another website.`
+          : "Cancel this plan? It stays active until the end of the current billing period, then automation stops for every website it covers."
+      }
       onAction={async () => {
         await api(`/api/websites/${websiteId}/cancel`, { body: { resume: false } });
         router.refresh();
       }}
     >
-      Cancel plan
+      {sharedFrom ? "Remove from plan" : "Cancel plan"}
     </ActionButton>
   );
 }

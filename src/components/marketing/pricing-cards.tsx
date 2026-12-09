@@ -1,4 +1,4 @@
-import { auditIntervalLabel, PLAN_LIST } from "@/lib/plans";
+import { auditIntervalLabel, PLAN_LIST, websitesLabel } from "@/lib/plans";
 import { Badge, ButtonLink, CheckIcon, cn } from "../ui";
 
 export function PricingCards() {
@@ -26,10 +26,10 @@ export function PricingCards() {
           <p className="mt-1 min-h-10 text-sm text-ink-600">{plan.tagline}</p>
           <p className="mt-6 flex items-baseline gap-1">
             <span className="text-4xl font-bold tracking-tight text-ink-900">{`$${plan.priceMonthly}`}</span>
-            <span className="text-sm text-ink-500">/month per website</span>
+            <span className="text-sm text-ink-500">/month</span>
           </p>
           <p className="mt-1 text-xs text-ink-500">
-            {auditIntervalLabel(plan.auditIntervalHours)} audits · up to {plan.maxPages.toLocaleString("en-US")} pages
+            {websitesLabel(plan.maxWebsites)} · {auditIntervalLabel(plan.auditIntervalHours).toLowerCase()} audits · up to {plan.maxPages.toLocaleString("en-US")} pages
           </p>
           <ButtonLink
             href={`/signup?plan=${plan.id}`}

@@ -1,7 +1,9 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { websites } from "@/db/schema";
+import { joinSharedSubscription } from "@/lib/billing";
 import { CHECKOUT_ALLOWED_STATUSES } from "@/lib/constants";
+import { automationStartedEmail, sendEmailSafely } from "@/lib/email";
 import { isPlanId } from "@/lib/plans";
 import { rateLimit } from "@/lib/rate-limit";
 import {
@@ -16,7 +18,10 @@ import {
 import { createCheckoutForWebsite } from "@/lib/server/checkout";
 import { getOwnedWebsite } from "@/lib/server/websites";
 
-/** Starts a new checkout for a website that is unpaid, failed, cancelled or expired. */
+/**
+ * Starts a new checkout for a website that is unpaid, failed, cancelled or expired,
+ * or adds it to a live subscription of the customer's with a free website slot.
+ */
 export const POST = withApi(async (req: Request, ctx: RouteContext<"/api/websites/[id]/checkout">) => {
   assertSameOrigin(req);
   const user = await requireApiUser();
@@ -33,6 +38,10 @@ export const POST = withApi(async (req: Request, ctx: RouteContext<"/api/website
 
   if (plan !== site.plan) {
     await getDb().update(websites).set({ plan, updatedAt: new Date() }).where(eq(websites.id, site.id));
+  }
+  if (plan !== "free" && (await getDb().transaction((tx) => joinSharedSubscription(tx, site.id, plan)))) {
+    await sendEmailSafely(automationStartedEmail(user.email, user.name, site.domain, site.id));
+    return ok({ websiteId: site.id, joinedSubscription: true });
   }
   const checkoutUrl = await createCheckoutForWebsite(user, site, plan);
   return ok({ checkoutUrl });

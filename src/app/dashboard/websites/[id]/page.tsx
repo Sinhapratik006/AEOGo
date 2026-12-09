@@ -19,6 +19,7 @@ import { audits, websites, type Audit, type Website } from "@/db/schema";
 import { CHECKOUT_ALLOWED_STATUSES, isAutomationStatus, isUuid } from "@/lib/constants";
 import { formatDateTime, relativeTime } from "@/lib/format";
 import { auditIntervalLabel, PLANS } from "@/lib/plans";
+import { sharedSeatOwner } from "@/lib/billing";
 import { requireUser } from "@/lib/server/auth";
 import { ChecksTab, FixesTab, HistoryTab, PagesTab, ScoreCards, StatusBanner, VisibilityTab } from "./sections";
 import { AuditProgress } from "@/components/dashboard/audit-progress";
@@ -58,13 +59,24 @@ function WebsiteSkeleton() {
   );
 }
 
-function HeaderActions({ site, openAudit, latestCompleted }: { site: Website; openAudit?: Audit; latestCompleted?: Audit }) {
+function HeaderActions({
+  site,
+  openAudit,
+  latestCompleted,
+  sharedFrom,
+}: {
+  site: Website;
+  openAudit?: Audit;
+  latestCompleted?: Audit;
+  /** Domain of the website whose subscription this one shares, if any. */
+  sharedFrom?: string;
+}) {
   if (isAutomationStatus(site.status)) {
     return (
       <>
         <RunAuditButton websiteId={site.id} disabled={Boolean(openAudit)} />
         {latestCompleted && <ExportLink auditId={latestCompleted.id} />}
-        {!site.cancelAtPeriodEnd && site.plan !== "free" && <CancelPlanButton websiteId={site.id} />}
+        {!site.cancelAtPeriodEnd && site.plan !== "free" && <CancelPlanButton websiteId={site.id} sharedFrom={sharedFrom} />}
       <RemoveWebsiteButton websiteId={site.id} />
       </>
     );
@@ -109,7 +121,10 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
     .limit(1);
   if (!site) notFound();
 
-  const auditList = await db.select().from(audits).where(eq(audits.websiteId, site.id)).orderBy(desc(audits.queuedAt)).limit(30);
+  const [auditList, sharedOwner] = await Promise.all([
+    db.select().from(audits).where(eq(audits.websiteId, site.id)).orderBy(desc(audits.queuedAt)).limit(30),
+    sharedSeatOwner(site),
+  ]);
   const openAudit = auditList.find((a) => a.status === "queued" || a.status === "running");
   const completed = auditList.filter((a) => a.status === "completed");
   const latestCompleted = completed[0];
@@ -142,11 +157,21 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
             <a href={site.url} target="_blank" rel="noopener noreferrer nofollow" className="hover:text-ink-700">
               {site.url}
             </a>{" "}
-            · {plan.name} plan · {auditIntervalLabel(plan.auditIntervalHours)} audits, up to {plan.maxPages.toLocaleString("en-US")} pages
+            · {plan.name} plan
+            {sharedOwner && (
+              <>
+                {" "}(included with{" "}
+                <Link href={`/dashboard/websites/${sharedOwner.id}`} className="hover:text-ink-700">
+                  {sharedOwner.domain}
+                </Link>
+                )
+              </>
+            )}{" "}
+            · {auditIntervalLabel(plan.auditIntervalHours)} audits, up to {plan.maxPages.toLocaleString("en-US")} pages
           </p>
         </div>
         <div className="flex flex-wrap items-start gap-2">
-          <HeaderActions site={site} openAudit={openAudit} latestCompleted={latestCompleted} />
+          <HeaderActions site={site} openAudit={openAudit} latestCompleted={latestCompleted} sharedFrom={sharedOwner?.domain} />
         </div>
       </div>
 
@@ -214,7 +239,7 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
             {(tab === "aeo" || tab === "seo" || tab === "geo") && (
               <ChecksTab kind={tab} audit={latestCompleted} websiteId={site.id} />
             )}
-            {tab === "visibility" && <VisibilityTab audit={latestCompleted} />}
+            {tab === "visibility" && <VisibilityTab audit={latestCompleted} previous={previousCompleted} />}
             {tab === "fixes" && <FixesTab websiteId={site.id} hasCompletedAudit />}
             {tab === "pages" && <PagesTab auditId={latestCompleted.id} />}
             {tab === "history" && <HistoryTab audits={auditList} />}

@@ -29,7 +29,7 @@ export default function TermsPage() {
       </ul>
       <h2>Plans, billing and cancellation</h2>
       <p>
-        Plans are billed monthly per website in advance. Payments are processed by Dodo Payments, which acts as our
+        Plans are billed monthly in advance; each subscription covers the number of websites included in its plan. Payments are processed by Dodo Payments, which acts as our
         merchant of record and handles applicable taxes. You can cancel at any time from your dashboard; your plan
         remains active until the end of the paid billing period and is not renewed afterwards. See our{" "}
         <Link href="/refund-policy">refund policy</Link> for refunds.

@@ -98,7 +98,11 @@ export const passwordResetTokens = pgTable(
   (t) => [index("password_reset_tokens_user_id_idx").on(t.userId)],
 );
 
-/** One row per website a customer pays to optimize (one subscription each). */
+/**
+ * One row per website a customer optimizes. A subscription covers up to its
+ * plan's `maxWebsites`: the website it was bought for (subscriptions.website_id)
+ * plus extra websites that share the same subscription_id.
+ */
 export const websites = pgTable(
   "websites",
   {
@@ -126,7 +130,7 @@ export const websites = pgTable(
   },
   (t) => [
     uniqueIndex("websites_user_url_key").on(t.userId, t.url),
-    uniqueIndex("websites_subscription_id_key").on(t.subscriptionId),
+    index("websites_subscription_id_idx").on(t.subscriptionId),
     index("websites_due_idx").on(t.status, t.nextAuditAt),
   ],
 );

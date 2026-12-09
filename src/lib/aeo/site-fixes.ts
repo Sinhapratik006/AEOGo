@@ -152,3 +152,31 @@ export function buildOrganizationJsonLd(input: { siteName: string; origin: strin
   const json = JSON.stringify(data, null, 2).replace(/</g, "\\u003c");
   return `<script type="application/ld+json">\n${json}\n</script>`;
 }
+
+function escapeHtml(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+/**
+ * A visible FAQ section plus matching FAQPage JSON-LD. The markup must mirror text that's
+ * visible on the page, so both are generated from the same questions and answers.
+ */
+export function buildFaqBlock(faqs: Array<{ question: string; answer: string }>): string {
+  const html = [
+    '<section class="faq">',
+    "  <h2>Frequently asked questions</h2>",
+    ...faqs.flatMap((f) => [`  <h3>${escapeHtml(f.question)}</h3>`, `  <p>${escapeHtml(f.answer)}</p>`]),
+    "</section>",
+  ].join("\n");
+  const data = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faqs.map((f) => ({
+      "@type": "Question",
+      name: f.question,
+      acceptedAnswer: { "@type": "Answer", text: f.answer },
+    })),
+  };
+  const json = JSON.stringify(data, null, 2).replace(/</g, "\u003c");
+  return `${html}\n\n<script type="application/ld+json">\n${json}\n</script>`;
+}

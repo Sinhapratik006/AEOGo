@@ -50,6 +50,13 @@
       "when": 1795759998557,
       "tag": "0006_audit_visibility",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795797460530,
+      "tag": "0007_shared_subscriptions",
+      "breakpoints": true
     }
   ]
 }

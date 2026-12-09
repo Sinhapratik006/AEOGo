@@ -1,11 +1,11 @@
-import { and, desc, eq, gte, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { getDb, type Transaction } from "@/db";
 import { audits, checkoutSessions, subscriptions, users, websites, type Website } from "@/db/schema";
 import { enqueueAudit } from "./audits";
-import { AUTOMATION_STATUSES, isUuid, type WebsiteStatus } from "./constants";
+import { AUTOMATION_STATUSES, isUuid, LIVE_SUBSCRIPTION_STATUSES, type PlanId, type WebsiteStatus } from "./constants";
 import { getDodo, planForProductId } from "./dodo";
 import { automationStartedEmail, paymentIssueEmail, sendEmailSafely } from "./email";
-import { isPlanId } from "./plans";
+import { isPlanId, PLANS } from "./plans";
 import { normalizeWebsiteUrl } from "./url";
 
 /** The subset of a Dodo subscription we rely on. Webhook payloads and API responses both satisfy it. */
@@ -99,6 +99,123 @@ async function restoreRemovedWebsite(
     .returning();
   if (restored) console.warn("[billing] restored a removed website for a paid subscription", { websiteId });
   return restored;
+}
+
+/**
+ * Writes a billing-driven update to one website and starts or stops its automation
+ * when the status crosses into or out of an automated state. Returns true the
+ * first time automation is switched on for the website.
+ */
+async function applyWebsiteUpdate(
+  tx: Transaction,
+  website: Website,
+  update: Partial<typeof websites.$inferInsert>,
+  now: Date,
+): Promise<boolean> {
+  const next = { ...update };
+  const newStatus = next.status ?? website.status;
+  const wasAutomated = AUTOMATION_STATUSES.includes(website.status);
+  const isAutomated = AUTOMATION_STATUSES.includes(newStatus);
+
+  let activatedNow = false;
+  if (isAutomated && !wasAutomated) {
+    if (!website.activatedAt) {
+      next.activatedAt = now;
+      activatedNow = true;
+    }
+    if (!website.lastAuditAt) {
+      await enqueueAudit(tx, website.id, "initial");
+    } else if (!website.nextAuditAt || website.nextAuditAt < now) {
+      next.nextAuditAt = now;
+    }
+  }
+  if (!isAutomated) {
+    await tx
+      .update(audits)
+      .set({ status: "cancelled", finishedAt: now, error: "Subscription is not active" })
+      .where(and(eq(audits.websiteId, website.id), eq(audits.status, "queued")));
+  }
+
+  await tx.update(websites).set(next).where(eq(websites.id, website.id));
+  return activatedNow;
+}
+
+/**
+ * Adds a website to one of the user's live subscriptions on `plan` that still has
+ * a free website slot, so it's covered without a second checkout. Returns false
+ * when no such subscription exists (the caller then starts a checkout).
+ */
+export async function joinSharedSubscription(tx: Transaction, websiteId: string, plan: PlanId): Promise<boolean> {
+  const capacity = PLANS[plan].maxWebsites;
+  if (capacity < 2) return false;
+
+  const [site] = await tx.select().from(websites).where(eq(websites.id, websiteId)).for("update");
+  if (!site || LIVE_SUBSCRIPTION_STATUSES.includes(site.status)) return false;
+
+  const candidates = await tx
+    .select({ id: subscriptions.id })
+    .from(subscriptions)
+    .where(
+      and(
+        eq(subscriptions.userId, site.userId),
+        inArray(subscriptions.status, ["active", "past_due"]),
+        eq(subscriptions.cancelAtPeriodEnd, false),
+        eq(subscriptions.isDuplicate, false),
+        isNotNull(subscriptions.websiteId),
+      ),
+    )
+    .orderBy(asc(subscriptions.createdAt));
+
+  for (const candidate of candidates) {
+    // Locking the subscription row serializes concurrent joins, so the count below can't go stale.
+    await tx.select({ id: subscriptions.id }).from(subscriptions).where(eq(subscriptions.id, candidate.id)).for("update");
+    const covered = await tx
+      .select()
+      .from(websites)
+      .where(and(eq(websites.subscriptionId, candidate.id), inArray(websites.status, AUTOMATION_STATUSES)))
+      .orderBy(asc(websites.createdAt));
+    const source = covered[0];
+    if (!source || source.plan !== plan || covered.length >= capacity) continue;
+
+    const now = new Date();
+    await applyWebsiteUpdate(
+      tx,
+      site,
+      {
+        subscriptionId: source.subscriptionId,
+        subscriptionStatus: source.subscriptionStatus,
+        status: source.status,
+        plan,
+        productId: source.productId,
+        nextBillingDate: source.nextBillingDate,
+        cancelAtPeriodEnd: false,
+        updatedAt: now,
+      },
+      now,
+    );
+    return true;
+  }
+  return false;
+}
+
+/**
+ * When the website rides on a subscription that was bought for another of the
+ * customer's websites (it fills one of that plan's extra slots), returns that website.
+ */
+export async function sharedSeatOwner(
+  site: Pick<Website, "id" | "subscriptionId">,
+): Promise<{ id: string; domain: string } | null> {
+  if (!site.subscriptionId) return null;
+  const [owner] = await getDb()
+    .select({ id: websites.id, domain: websites.domain })
+    .from(subscriptions)
+    .innerJoin(websites, eq(websites.id, subscriptions.websiteId))
+    .where(eq(subscriptions.id, site.subscriptionId));
+  return owner && owner.id !== site.id ? owner : null;
+}
+
+export async function isSharedSeat(site: Pick<Website, "id" | "subscriptionId">): Promise<boolean> {
+  return (await sharedSeatOwner(site)) !== null;
 }
 
 /**
@@ -226,39 +343,40 @@ export async function syncSubscription(
     }
 
     const newStatus = websiteStatusFor(sub.status);
-    const wasAutomated = AUTOMATION_STATUSES.includes(website.status);
-    const isAutomated = AUTOMATION_STATUSES.includes(newStatus);
-    const update: Partial<typeof websites.$inferInsert> = {
+    const plan = planForProductId(sub.product_id) ?? website.plan;
+    const shared: Partial<typeof websites.$inferInsert> = {
       subscriptionId: sub.subscription_id,
       subscriptionStatus: sub.status,
       status: newStatus,
-      plan: planForProductId(sub.product_id) ?? website.plan,
+      plan,
       productId: sub.product_id,
       nextBillingDate: parseDate(sub.next_billing_date),
       cancelAtPeriodEnd: Boolean(sub.cancel_at_next_billing_date),
       updatedAt: now,
     };
+    const activatedNow = await applyWebsiteUpdate(tx, website, shared, now);
 
-    let activatedNow = false;
-    if (isAutomated && !wasAutomated) {
-      if (!website.activatedAt) {
-        update.activatedAt = now;
-        activatedNow = true;
-      }
-      if (!website.lastAuditAt) {
-        await enqueueAudit(tx, website.id, "initial");
-      } else if (!website.nextAuditAt || website.nextAuditAt < now) {
-        update.nextAuditAt = now;
+    // Websites sharing this subscription follow its state. If the plan now covers
+    // fewer websites (e.g. a downgrade), the most recently added ones are released.
+    const extras = await tx
+      .select()
+      .from(websites)
+      .where(and(eq(websites.subscriptionId, sub.subscription_id), ne(websites.id, website.id)))
+      .orderBy(asc(websites.createdAt))
+      .for("update");
+    const capacity = PLANS[plan].maxWebsites;
+    for (const [i, extra] of extras.entries()) {
+      if (i + 1 < capacity) {
+        await applyWebsiteUpdate(tx, extra, shared, now);
+      } else {
+        await applyWebsiteUpdate(
+          tx,
+          extra,
+          { subscriptionId: null, subscriptionStatus: null, status: "cancelled", cancelAtPeriodEnd: false, updatedAt: now },
+          now,
+        );
       }
     }
-    if (!isAutomated) {
-      await tx
-        .update(audits)
-        .set({ status: "cancelled", finishedAt: now, error: "Subscription is not active" })
-        .where(and(eq(audits.websiteId, website.id), eq(audits.status, "queued")));
-    }
-
-    await tx.update(websites).set(update).where(eq(websites.id, website.id));
 
     if (sub.customer?.customer_id) {
       await tx

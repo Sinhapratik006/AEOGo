@@ -42,7 +42,7 @@ export const FAQ_ITEMS: Array<{ question: string; answer: string }> = [
   {
     question: "I have more than one website. How does pricing work?",
     answer:
-      "Each plan covers one website. You can add as many websites as you like to your account, each with the plan that fits it.",
+      "Free and Starter cover one website, Growth covers 2 websites and Pro covers 3, all on one subscription. Need more? Add as many websites as you like to your account, each with the plan that fits it.",
   },
 ];
 

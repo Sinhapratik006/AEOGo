@@ -11,6 +11,7 @@ import {
   AEO_CODES,
   GEO_CATEGORIES,
   GEO_CODES,
+  INFORMATIONAL_CODES,
   issueInfo,
   passedLabel,
   SEO_CATEGORIES,
@@ -18,7 +19,8 @@ import {
   SEVERITY_RANK,
 } from "@/lib/aeo/issues";
 import { aeoScore, geoScore, seoScore, type SeoIssueRow } from "@/lib/aeo/seo";
-import type { CitedSource, VisibilityAction } from "@/lib/aeo/visibility";
+import { ENGINE_LABEL } from "@/lib/aeo/ai-provider";
+import { questionCredit, type CitedSource, type QuestionResult, type VisibilityAction, type VisibilityReport } from "@/lib/aeo/visibility";
 import type { ReactNode } from "react";
 import type { DraftField, Severity } from "@/lib/constants";
 import { formatDate, formatDateTime, formatDuration } from "@/lib/format";
@@ -87,7 +89,49 @@ const SITE_FIX_META: Record<string, { title: string; where: string }> = {
 };
 const SITE_FIELDS: DraftField[] = ["robots_txt", "llms_txt", "jsonld"];
 
-function FieldRow({ draft, label }: { draft: Draft; label: string }) {
+const CONTENT_FIELDS: DraftField[] = ["answer_summary", "faq"];
+const PAGE_FIELD_LABEL: Partial<Record<DraftField, string>> = {
+  title: "Title",
+  description: "Meta description",
+  answer_summary: "Answer-first summary (add right under the H1)",
+  faq: "FAQ section + FAQPage schema (add near the end of the page)",
+};
+
+/** Shown when a fix was marked applied before the latest audit, yet that audit still found the problem. */
+function NotLiveYet({ draft, auditFinishedAt }: { draft: Draft; auditFinishedAt?: Date | null }) {
+  if (draft.status !== "approved" || !auditFinishedAt || draft.updatedAt >= auditFinishedAt) return null;
+  return (
+    <p className="text-xs text-amber-700">
+      Marked as applied, but the latest audit still found this problem. Check the change is live (and not cached), then run a new audit.
+    </p>
+  );
+}
+
+function ContentFieldRow({ draft, auditFinishedAt }: { draft: Draft; auditFinishedAt?: Date | null }) {
+  const words = draft.proposed.split(/\s+/).filter(Boolean).length;
+  return (
+    <div className="space-y-2 border-t border-ink-100 pt-4 first:border-t-0 first:pt-0">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-semibold tracking-wide text-ink-500 uppercase">{PAGE_FIELD_LABEL[draft.field]}</span>
+        {draft.status === "approved" && <Badge tone="green">Applied</Badge>}
+      </div>
+      {draft.field === "faq" ? (
+        <pre className="max-h-72 overflow-auto rounded-lg bg-canvas p-3 text-xs leading-relaxed text-aurora-800 ring-1 ring-inset ring-ink-200">
+          <code>{draft.proposed}</code>
+        </pre>
+      ) : (
+        <p className="text-sm text-ink-900">
+          {draft.proposed} <span className="text-xs text-ink-400">({words} words)</span>
+        </p>
+      )}
+      <NotLiveYet draft={draft} auditFinishedAt={auditFinishedAt} />
+      <DraftActions draftId={draft.id} status={draft.status} copyText={draft.proposed} />
+    </div>
+  );
+}
+
+function FieldRow({ draft, label, auditFinishedAt }: { draft: Draft; label: string; auditFinishedAt?: Date | null }) {
+  if (CONTENT_FIELDS.includes(draft.field)) return <ContentFieldRow draft={draft} auditFinishedAt={auditFinishedAt} />;
   const limit = draft.field === "title" ? 60 : 160;
   return (
     <div className="space-y-2 border-t border-ink-100 pt-4 first:border-t-0 first:pt-0">
@@ -106,6 +150,7 @@ function FieldRow({ draft, label }: { draft: Draft; label: string }) {
           ({draft.proposed.length} chars)
         </span>
       </p>
+      <NotLiveYet draft={draft} auditFinishedAt={auditFinishedAt} />
       <DraftActions draftId={draft.id} status={draft.status} copyText={draft.proposed} />
     </div>
   );
@@ -130,9 +175,20 @@ export async function FixesTab({ websiteId, hasCompletedAudit }: { websiteId: st
   const pageGroups = [...byUrl.values()].filter(
     (g) => (g.title && g.title.status !== "rejected") || (g.description && g.description.status !== "rejected"),
   );
+  const contentByUrl = new Map<string, Draft[]>();
+  for (const draft of rows) {
+    if (!CONTENT_FIELDS.includes(draft.field) || draft.status === "rejected") continue;
+    const list = contentByUrl.get(draft.url) ?? [];
+    if (!list.some((d) => d.field === draft.field)) list.push(draft); // Rows are newest first.
+    contentByUrl.set(draft.url, list);
+  }
+  const contentGroups = [...contentByUrl.entries()].map(([url, list]) => ({
+    url,
+    drafts: list.sort((a, b) => CONTENT_FIELDS.indexOf(a.field) - CONTENT_FIELDS.indexOf(b.field)),
+  }));
   const showAiNotice = !aiEnabled() && process.env.NODE_ENV !== "production";
 
-  if (siteFixes.length === 0 && pageGroups.length === 0) {
+  if (siteFixes.length === 0 && pageGroups.length === 0 && contentGroups.length === 0) {
     return (
       <div className="space-y-4">
         {showAiNotice && <AiDisabledNotice />}
@@ -211,6 +267,37 @@ export async function FixesTab({ websiteId, hasCompletedAudit }: { websiteId: st
           })}
         </section>
       )}
+
+      {contentGroups.length > 0 && (
+        <section className="space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold text-ink-900">Answer-ready content (GEO)</h2>
+            <p className="mt-1 text-sm text-ink-600">
+              Written only from what each page already says. A short, direct answer under the H1 and a real FAQ section
+              make a page much easier for ChatGPT, Perplexity and Google AI Overviews to quote. The FAQ markup must match
+              the visible FAQ text, so add both together. (Google only shows FAQ rich results for a few site types now, but
+              AI engines still read the questions and answers.)
+            </p>
+          </div>
+          {contentGroups.map((group) => {
+            const reviewNote = group.drafts.find((d) => d.needsReview);
+            return (
+              <Card key={group.url} className="space-y-4 p-5">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <a href={group.url} target="_blank" rel="noopener noreferrer nofollow" className="font-medium break-all text-aurora-600">
+                    {group.url}
+                  </a>
+                  {reviewNote && <Badge tone="amber">Review before publishing</Badge>}
+                </div>
+                {group.drafts[0]?.rationale && <p className="text-sm text-ink-600">{group.drafts[0].rationale}</p>}
+                {group.drafts.map((d) => (
+                  <ContentFieldRow key={d.id} draft={d} />
+                ))}
+              </Card>
+            );
+          })}
+        </section>
+      )}
     </div>
   );
 }
@@ -235,6 +322,7 @@ const MAX_EXAMPLES = 6;
 /** Site-wide fixes (generated during the audit) that resolve each issue. */
 const SITE_FIX_FOR_CODE: Partial<Record<string, DraftField>> = {
   AI_BOT_BLOCKED: "robots_txt",
+  SEARCH_BOT_BLOCKED: "robots_txt",
   AI_TRAINING_BOT_BLOCKED: "robots_txt",
   ROBOTS_MISSING: "robots_txt",
   SITEMAP_MISSING: "robots_txt",
@@ -244,8 +332,10 @@ const SITE_FIX_FOR_CODE: Partial<Record<string, DraftField>> = {
   GEO_ENTITY_SAMEAS_MISSING: "jsonld",
 };
 
-/** Per-page AI drafts (title / meta description) that resolve each issue. */
-const PAGE_FIX_FOR_CODE: Partial<Record<string, "title" | "description">> = {
+/** Per-page AI drafts that resolve each issue. */
+const PAGE_FIX_FOR_CODE: Partial<Record<string, DraftField>> = {
+  NO_ANSWER_FIRST: "answer_summary",
+  GEO_NO_QUESTION_HEADINGS: "faq",
   TITLE_MISSING: "title",
   TITLE_LENGTH: "title",
   SEO_DUPLICATE_TITLE: "title",
@@ -289,7 +379,7 @@ const CHECKS: Record<
     title: string;
     intro: string;
     codes: Set<string>;
-    categories: Array<{ id: string; label: string; codes: string[] }>;
+    categories: Array<{ id: string; label: string; codes: string[]; unmeasuredCode?: string }>;
     /** Scores the audit from its stored issues over this report's own checks. */
     compute: (pageUrls: string[], rows: SeoIssueRow[]) => number;
   }
@@ -351,9 +441,9 @@ export async function ChecksTab({ kind, audit, websiteId }: { kind: ChecksKind; 
     (a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || b.count - a.count || a.code.localeCompare(b.code),
   );
   const counts: Record<Severity, number> = { high: 0, medium: 0, low: 0 };
-  for (const g of sorted) counts[g.severity] += g.count;
+  for (const g of sorted) if (!INFORMATIONAL_CODES.has(g.code)) counts[g.severity] += g.count;
   const failing = new Set(sorted.map((g) => g.code));
-  const topFixes = sorted.slice(0, 3);
+  const topFixes = sorted.filter((g) => !INFORMATIONAL_CODES.has(g.code)).slice(0, 3);
   const name = kind.toUpperCase();
 
   return (
@@ -404,17 +494,19 @@ export async function ChecksTab({ kind, audit, websiteId }: { kind: ChecksKind; 
 
       {config.categories.map((category) => {
         const categoryGroups = sorted.filter((g) => category.codes.includes(g.code));
-        const passed = category.codes.filter((code) => !failing.has(code));
+        const unmeasured = category.unmeasuredCode ? failing.has(category.unmeasuredCode) : false;
+        const checkCodes = category.codes.filter((code) => !INFORMATIONAL_CODES.has(code));
+        const passed = unmeasured ? [] : checkCodes.filter((code) => !failing.has(code));
         return (
           <section key={category.id} className="space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="text-lg font-semibold text-ink-900">{category.label}</h2>
               <span className="text-sm text-ink-500">
-                {passed.length} of {category.codes.length} checks passed
+                {unmeasured ? "Not measured this audit" : `${passed.length} of ${checkCodes.length} checks passed`}
               </span>
             </div>
             {categoryGroups.map((group) => (
-              <IssueCard key={`${group.code}-${group.severity}`} group={group} fixes={fixes} />
+              <IssueCard key={`${group.code}-${group.severity}`} group={group} fixes={fixes} auditFinishedAt={audit.finishedAt} />
             ))}
             {passed.length > 0 && (
               <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-ink-600">
@@ -438,7 +530,7 @@ export async function ChecksTab({ kind, audit, websiteId }: { kind: ChecksKind; 
   );
 }
 
-function IssueCard({ group, fixes }: { group: IssueGroup; fixes: FixLookup }) {
+function IssueCard({ group, fixes, auditFinishedAt }: { group: IssueGroup; fixes: FixLookup; auditFinishedAt: Date | null }) {
   const info = issueInfo(group.code);
   const siteField = SITE_FIX_FOR_CODE[group.code];
   const siteFix = siteField ? fixes.site.get(siteField) : undefined;
@@ -476,6 +568,7 @@ function IssueCard({ group, fixes }: { group: IssueGroup; fixes: FixLookup }) {
           <pre className="max-h-60 overflow-auto rounded-lg bg-canvas p-3 text-xs leading-relaxed text-aurora-800 ring-1 ring-inset ring-ink-200">
             <code>{siteFix.proposed}</code>
           </pre>
+          <NotLiveYet draft={siteFix} auditFinishedAt={auditFinishedAt} />
           <DraftActions draftId={siteFix.id} status={siteFix.status} copyText={siteFix.proposed} />
         </div>
       ) : (
@@ -502,7 +595,7 @@ function IssueCard({ group, fixes }: { group: IssueGroup; fixes: FixLookup }) {
               </div>
               {pageFix && (
                 <div className="ml-3 border-l-2 border-aurora-200 pl-3">
-                  <FieldRow draft={pageFix} label={pageField === "title" ? "Title" : "Meta description"} />
+                  <FieldRow draft={pageFix} label={PAGE_FIELD_LABEL[pageFix.field] ?? pageFix.field} auditFinishedAt={auditFinishedAt} />
                 </div>
               )}
             </li>
@@ -550,8 +643,26 @@ function SourceLinks({ sources }: { sources: CitedSource[] }) {
   );
 }
 
+function engineList(v: VisibilityReport): string {
+  const names = (v.engines?.length ? v.engines : ["anthropic" as const]).map((e) => ENGINE_LABEL[e] ?? e);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
+}
+
+/** How a question did compared with the previous audit. */
+function QuestionTrend({ q, before }: { q: QuestionResult; before?: QuestionResult }) {
+  if (!before || before.error || q.error) return null;
+  const now = questionCredit(q);
+  const then = questionCredit(before);
+  if (Math.abs(now - then) < 0.01) return <span className="text-xs text-ink-400">No change since last audit</span>;
+  return now > then ? (
+    <span className="text-xs font-semibold text-emerald-600">↑ Better than last audit</span>
+  ) : (
+    <span className="text-xs font-semibold text-rose-600">↓ Worse than last audit</span>
+  );
+}
+
 /** Real-world visibility: what AI search actually says when customers ask, and what to do about it. */
-export function VisibilityTab({ audit }: { audit: Audit }) {
+export function VisibilityTab({ audit, previous }: { audit: Audit; previous?: Audit }) {
   const v = audit.visibility;
   if (!v) {
     return (
@@ -581,6 +692,29 @@ export function VisibilityTab({ audit }: { audit: Audit }) {
   }
   const topCompetitors = [...competitors.values()].sort((a, b) => b.count - a.count).slice(0, 8);
 
+  const totalRuns = answered.reduce((n, q) => n + (q.runs ?? 1), 0);
+  const citedRuns = answered.reduce((n, q) => n + (q.citedRuns ?? (q.cited ? 1 : 0)), 0);
+  const mentionedRuns = answered.reduce((n, q) => n + (q.mentionedRuns ?? (q.cited ? 1 : 0)), 0);
+  const prior = previous?.visibility?.status === "completed" ? previous.visibility : null;
+  const priorByQuestion = new Map(prior?.questions.map((q) => [q.question.toLowerCase(), q]) ?? []);
+
+  // Per-engine totals, when more than one AI search engine was asked.
+  const engineTotals = new Map<string, { runs: number; cited: number; mentioned: number }>();
+  for (const q of answered) {
+    for (const e of q.engines ?? []) {
+      const t = engineTotals.get(e.engine) ?? { runs: 0, cited: 0, mentioned: 0 };
+      t.runs += e.runs;
+      t.cited += e.citedRuns;
+      t.mentioned += e.mentionedRuns;
+      engineTotals.set(e.engine, t);
+    }
+  }
+
+  // Third-party sites AI trusts for these questions where the brand has no presence yet.
+  const mentions = v.offsiteMentions ?? [];
+  const mentionedDomains = new Set(mentions.map((m) => m.domain));
+  const missingFrom = topCompetitors.filter(({ source }) => !mentionedDomains.has(source.domain));
+
   return (
     <div className="space-y-8">
       <Card className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center">
@@ -588,21 +722,47 @@ export function VisibilityTab({ audit }: { audit: Audit }) {
         <div className="min-w-0 flex-1 space-y-1">
           <h2 className="text-lg font-semibold text-ink-900">Real visibility</h2>
           <p className="text-sm text-ink-600">
-            We asked AI search (Claude with live web search) {answered.length} questions your customers ask, searched for
-            your brand name, and checked whether AI already knows {v.brand}. This measures whether you&apos;re actually
-            found. The AEO, SEO and GEO scores only check that your site is technically ready to be found.
+            We asked {engineList(v)} {answered.length} questions your customers ask
+            {totalRuns > answered.length ? `, ${totalRuns} times in total, because AI answers change from run to run` : ""}.
+            We also searched for your brand name and checked whether AI already knows {v.brand}. This measures whether
+            you&apos;re actually found. The AEO, SEO and GEO scores only check that your site is technically ready to be found.
           </p>
           <p className="text-sm text-ink-500">
-            Cited in {cited} of {answered.length} answers · brand search {v.brandSearchFindsSite ? "finds" : "doesn't find"}{" "}
-            your site · AI {v.aiKnowsBrand ? "knows" : "doesn't know"} your brand
+            Cited in {citedRuns} of {totalRuns} answers · named in {mentionedRuns} · brand search{" "}
+            {v.brandSearchFindsSite ? "finds" : "doesn't find"} your site · AI {v.aiKnowsBrand ? "knows" : "doesn't know"} your brand
           </p>
+          {v.trackedSince && (
+            <p className="text-xs text-ink-400">
+              The same questions are tracked every audit (since {formatDate(new Date(v.trackedSince))}), so changes in this
+              score reflect real changes.
+            </p>
+          )}
         </div>
       </Card>
+
+      {engineTotals.size > 1 && (
+        <div className="grid gap-4 md:grid-cols-2">
+          {[...engineTotals.entries()].map(([engine, t]) => (
+            <Card key={engine} className="p-5">
+              <p className="text-sm font-medium text-ink-700">{ENGINE_LABEL[engine as keyof typeof ENGINE_LABEL] ?? engine}</p>
+              <p className="mt-1 text-2xl font-bold text-ink-900">
+                {Math.round((t.cited / Math.max(1, t.runs)) * 100)}%
+                <span className="ml-2 text-sm font-normal text-ink-500">of answers cite you</span>
+              </p>
+              <p className="mt-1 text-xs text-ink-500">
+                Cited in {t.cited} of {t.runs} answers · named in {t.mentioned}
+              </p>
+            </Card>
+          ))}
+        </div>
+      )}
 
       <div className="grid gap-4 md:grid-cols-3">
         <CheckResult ok={cited > 0} title={`Cited for ${cited} of ${answered.length} customer questions`}>
           {cited === 0
-            ? "AI assistants recommend other sites when your customers ask. See below who they cite instead."
+            ? mentionedRuns > 0
+              ? "AI sometimes names you but never links to your site. See below who it cites instead."
+              : "AI assistants recommend other sites when your customers ask. See below who they cite instead."
             : "AI assistants cite you for some questions. Close the gaps on the rest."}
         </CheckResult>
         <CheckResult ok={v.brandSearchFindsSite} title={`Searching "${v.brand}" finds your site`}>
@@ -665,12 +825,67 @@ export function VisibilityTab({ audit }: { audit: Audit }) {
                     {source.domain}
                   </a>
                   <span className="text-ink-500">
-                    cited in {count} of {answered.length} answers
+                    cited for {count} of {answered.length} questions
                   </span>
                 </li>
               ))}
             </ul>
           </Card>
+        </section>
+      )}
+
+      {v.offsiteMentions !== undefined && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold text-ink-900">Where the web talks about you</h2>
+          <p className="text-sm text-ink-600">
+            AI engines trust what other sites say about you (reviews, directories, Reddit, articles) more than what you say
+            about yourself. These are the third-party pages AI search found mentioning {v.brand}.
+          </p>
+          <div className="grid gap-4 md:grid-cols-2">
+            <Card className="p-5">
+              <h3 className="font-semibold text-ink-900">Mentioned on</h3>
+              {mentions.length ? (
+                <ul className="mt-2 space-y-1.5 text-sm">
+                  {mentions.map((m) => (
+                    <li key={m.url} className="truncate">
+                      <a href={m.url} target="_blank" rel="noopener noreferrer nofollow" title={m.title} className="text-aurora-600 hover:underline">
+                        {m.domain}
+                      </a>
+                      {m.title && <span className="text-ink-500"> · {m.title}</span>}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 text-sm text-ink-600">
+                  No third-party mentions found. This is usually the biggest reason AI doesn&apos;t recommend a business.
+                </p>
+              )}
+            </Card>
+            <Card className="p-5">
+              <h3 className="font-semibold text-ink-900">Trusted by AI, but you&apos;re not there yet</h3>
+              {missingFrom.length ? (
+                <>
+                  <p className="mt-1 text-xs text-ink-500">
+                    AI cited these sites for your customers&apos; questions, and we found no mention of you on them. Where
+                    they&apos;re directories, review sites, lists or forums, getting listed or mentioned there is a direct
+                    route into AI answers.
+                  </p>
+                  <ul className="mt-2 space-y-1.5 text-sm">
+                    {missingFrom.map(({ source, count }) => (
+                      <li key={source.domain} className="flex justify-between gap-2">
+                        <a href={source.url} target="_blank" rel="noopener noreferrer nofollow" className="text-aurora-600 hover:underline">
+                          {source.domain}
+                        </a>
+                        <span className="text-ink-500">{count}×</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="mt-2 text-sm text-ink-600">You&apos;re mentioned on the sites AI cites most for your topics.</p>
+              )}
+            </Card>
+          </div>
         </section>
       )}
 
@@ -682,14 +897,26 @@ export function VisibilityTab({ audit }: { audit: Audit }) {
               {q.error ? (
                 <Badge tone="gray">Couldn&apos;t check</Badge>
               ) : q.cited ? (
-                <Badge tone="green">You were cited</Badge>
+                <Badge tone="green">
+                  {q.runs && q.runs > 1 ? `Cited in ${q.citedRuns} of ${q.runs} answers` : "You were cited"}
+                </Badge>
+              ) : (q.mentionedRuns ?? 0) > 0 ? (
+                <Badge tone="amber">Named, but not linked</Badge>
               ) : q.inResults ? (
                 <Badge tone="amber">Found, but not cited</Badge>
               ) : (
                 <Badge tone="red">Not found</Badge>
               )}
               <h3 className="font-medium text-ink-900">&ldquo;{q.question}&rdquo;</h3>
+              <QuestionTrend q={q} before={priorByQuestion.get(q.question.toLowerCase())} />
             </div>
+            {q.engines && q.engines.length > 1 && !q.error && (
+              <p className="mt-1 text-xs text-ink-500">
+                {q.engines
+                  .map((e) => `${ENGINE_LABEL[e.engine] ?? e.engine}: cited ${e.citedRuns}/${e.runs}${e.mentionedRuns > e.citedRuns ? `, named ${e.mentionedRuns}/${e.runs}` : ""}`)
+                  .join(" · ")}
+              </p>
+            )}
             {q.error ? (
               <p className="mt-2 text-sm text-ink-500">{q.error}</p>
             ) : (
@@ -762,7 +989,7 @@ export async function ScoreCards({ audit, previous, websiteId }: { audit: Audit;
               <p className="text-sm text-ink-500">Not measured yet</p>
             )}
             <p className="mt-0.5 text-xs text-ink-500">
-              {v ? `Cited in ${answered.filter((q) => q.cited).length} of ${answered.length} AI answers · ` : ""}
+              {v ? `Cited for ${answered.filter((q) => q.cited).length} of ${answered.length} questions · ` : ""}
               <span className="text-aurora-600 group-hover:underline">{v ? "See action plan →" : "Details →"}</span>
             </p>
           </div>
@@ -770,7 +997,7 @@ export async function ScoreCards({ audit, previous, websiteId }: { audit: Audit;
       </Link>
       {SCORE_KINDS.map((kind) => {
         const config = CHECKS[kind];
-        const rows = current.issues.filter((r) => config.codes.has(r.code));
+        const rows = current.issues.filter((r) => config.codes.has(r.code) && !INFORMATIONAL_CODES.has(r.code));
         const score = config.compute(current.pageUrls, rows);
         const comparable = prior && (kind === "aeo" || priorHasAllChecks);
         const delta = comparable ? score - config.compute(prior.pageUrls, prior.issues) : null;
