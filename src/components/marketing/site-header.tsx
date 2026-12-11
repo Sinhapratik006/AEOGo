@@ -17,7 +17,7 @@ export function SiteHeader() {
           <Logo />
           <nav aria-label="Main" className="hidden items-center gap-7 md:flex">
             {NAV.map((item) => (
-              <Link key={item.href} href={item.href} className="relative text-sm font-medium text-ink-600 transition-colors hover:text-ink-950 after:absolute after:-bottom-1 after:left-0 after:h-px after:w-full after:origin-left after:scale-x-0 after:bg-aurora-600 after:transition-transform after:duration-300 hover:after:scale-x-100">
+              <Link key={item.href} href={item.href} className="relative text-sm font-medium text-ink-600 transition-colors hover:text-ink-950 after:absolute after:-bottom-1 after:left-0 after:h-px after:w-full after:origin-left after:scale-x-0 after:bg-accent after:transition-transform after:duration-300 hover:after:scale-x-100">
                 {item.label}
               </Link>
             ))}

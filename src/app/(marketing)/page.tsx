@@ -7,27 +7,24 @@ import { appUrl } from "@/lib/env";
 type PillarId = "aeo" | "seo" | "geo";
 
 /* Literal class strings per pillar, so Tailwind picks them up. */
-const PILLAR_STYLE: Record<PillarId, { chip: string; bar: string; text: string; ring: string; glow: string }> = {
+const PILLAR_STYLE: Record<PillarId, { chip: string; bar: string; text: string; ring: string }> = {
   aeo: {
     chip: "bg-aurora-50 text-aurora-700 ring-aurora-200",
-    bar: "from-aurora-400 to-aurora-600",
+    bar: "bg-aurora-600",
     text: "text-aurora-700",
     ring: "hover:border-aurora-300",
-    glow: "shadow-[0_0_40px_-18px_var(--color-aurora-600)]",
   },
   seo: {
     chip: "bg-borealis-50 text-borealis-700 ring-borealis-200",
-    bar: "from-borealis-400 to-borealis-600",
+    bar: "bg-borealis-400",
     text: "text-borealis-700",
     ring: "hover:border-borealis-300",
-    glow: "shadow-[0_0_40px_-18px_var(--color-borealis-500)]",
   },
   geo: {
-    chip: "bg-green-50 text-green-700 ring-green-200",
-    bar: "from-green-200 to-green-700",
-    text: "text-green-700",
-    ring: "hover:border-green-200",
-    glow: "shadow-[0_0_40px_-18px_var(--color-green-700)]",
+    chip: "bg-ink-100 text-ink-900 ring-ink-300",
+    bar: "bg-ink-800",
+    text: "text-ink-900",
+    ring: "hover:border-ink-400",
   },
 };
 
@@ -190,10 +187,10 @@ export default function HomePage() {
         <AuroraBackdrop grid />
         <div className="mx-auto grid max-w-6xl items-center gap-14 px-4 pt-16 pb-20 sm:px-6 lg:grid-cols-2 lg:pt-24">
           <div>
-            <p className="animate-fade-up inline-flex items-center gap-2 rounded-full bg-aurora-50/80 px-3 py-1 text-xs font-semibold text-aurora-700 ring-1 ring-aurora-200 backdrop-blur">
+            <p className="animate-fade-up inline-flex items-center gap-2 rounded-full bg-aurora-50 px-3 py-1 text-xs font-semibold text-aurora-700 ring-1 ring-aurora-200">
               <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-aurora-600 opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-aurora-600" />
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-75" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-accent" />
               </span>
               AEO, SEO &amp; GEO on autopilot
             </p>
@@ -225,8 +222,7 @@ export default function HomePage() {
           </div>
 
           <div className="animate-fade-up relative [animation-delay:250ms]">
-            <div className="animate-glow-pulse absolute -inset-4 -z-10 rounded-3xl bg-linear-to-tr from-aurora-600/25 to-borealis-500/20 blur-2xl" />
-            <div className="animate-float rounded-2xl border border-aurora-200/60 bg-surface/80 p-6 shadow-[0_30px_80px_-30px_var(--color-aurora-600)] backdrop-blur-xl">
+            <div className="rounded-2xl border border-ink-200 bg-surface p-6 shadow-2xl shadow-black/60 ring-1 ring-white/5">
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm font-medium text-ink-500">yourwebsite.com</p>
@@ -241,7 +237,7 @@ export default function HomePage() {
                     <PillarChip id={s.id} className="justify-center" />
                     <div className="h-2 overflow-hidden rounded-full bg-ink-100">
                       <div
-                        className={`animate-bar-grow h-full origin-left rounded-full bg-linear-to-r ${PILLAR_STYLE[s.id].bar} ${s.width}`}
+                        className={`animate-bar-grow h-full origin-left rounded-full ${PILLAR_STYLE[s.id].bar} ${s.width}`}
                         style={{ animationDelay: `${300 + index * 150}ms` }}
                       />
                     </div>
@@ -295,7 +291,7 @@ export default function HomePage() {
             return (
               <article
                 key={p.id}
-                className={`reveal card-glow flex flex-col rounded-2xl border border-ink-200 bg-surface p-6 transition-colors ${style.ring} ${style.glow}`}
+                className={`reveal card-glow flex flex-col rounded-2xl border border-ink-200 bg-surface p-6 transition-colors ${style.ring}`}
               >
                 <div className="flex items-center justify-between gap-3">
                   <span className={`rounded-lg px-2.5 py-1 text-sm font-bold ring-1 ${style.chip}`}>{p.short}</span>
@@ -338,7 +334,7 @@ export default function HomePage() {
           <ol className="mt-10 grid gap-6 md:grid-cols-3">
             {STEPS.map((step, index) => (
               <li key={step.title} className="reveal card-glow rounded-2xl border border-ink-200 bg-surface p-6">
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-aurora-600 text-sm font-bold text-on-accent shadow-[0_0_18px_-2px_var(--color-aurora-600)]">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent text-sm font-bold text-on-accent">
                   {index + 1}
                 </span>
                 <h3 className="mt-4 text-lg font-semibold text-ink-900">{step.title}</h3>
@@ -388,7 +384,7 @@ export default function HomePage() {
       </section>
 
       <section className="mx-auto max-w-6xl px-4 pb-20 sm:px-6">
-        <div className="reveal relative isolate overflow-hidden rounded-3xl border border-aurora-200/70 bg-surface px-8 py-16 text-center shadow-[0_0_80px_-30px_var(--color-aurora-600)]">
+        <div className="reveal relative isolate overflow-hidden rounded-3xl border border-ink-200 bg-surface px-8 py-16 text-center">
           <AuroraBackdrop />
           <h2 className="text-3xl font-bold tracking-tight text-ink-950 sm:text-4xl">
             Be the result Google ranks and <span className="text-aurora">the answer AI gives</span>

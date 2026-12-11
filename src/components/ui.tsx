@@ -12,9 +12,8 @@ type ButtonSize = "sm" | "md" | "lg";
 export function buttonClasses(variant: ButtonVariant = "primary", size: ButtonSize = "md"): string {
   const variants: Record<ButtonVariant, string> = {
     primary:
-      "btn-shine bg-aurora-600 bg-gradient-cool text-white shadow-[0_0_24px_-6px_var(--color-aurora-600)] hover:brightness-110 hover:shadow-[0_0_36px_-4px_var(--color-borealis-500)] hover:-translate-y-0.5",
-    secondary:
-      "bg-surface/80 text-ink-900 ring-1 ring-inset ring-ink-300 backdrop-blur hover:bg-ink-100 hover:ring-aurora-300 hover:-translate-y-0.5",
+      "bg-accent text-on-accent shadow-sm ring-1 ring-inset ring-white/10 hover:bg-accent-hover",
+    secondary: "bg-surface text-ink-900 ring-1 ring-inset ring-ink-300 hover:bg-ink-100 hover:ring-ink-400",
     ghost: "text-ink-700 hover:bg-ink-100 hover:text-ink-950",
     danger: "bg-surface text-rose-600 ring-1 ring-inset ring-rose-200 hover:bg-rose-50 hover:ring-rose-300",
   };
@@ -24,7 +23,7 @@ export function buttonClasses(variant: ButtonVariant = "primary", size: ButtonSi
     lg: "px-6 py-3 text-base",
   };
   return cn(
-    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-semibold transition duration-300 ease-out active:translate-y-0 active:scale-[0.97]",
+    "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-semibold transition-colors duration-150 ease-out active:scale-[0.98]",
     "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aurora-600",
     "disabled:cursor-not-allowed disabled:opacity-60",
     variants[variant],
@@ -43,22 +42,22 @@ export function ButtonLink({
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={cn("rounded-xl border border-ink-200 bg-surface/90 shadow-sm backdrop-blur-sm", className)}>
+    <div className={cn("rounded-xl border border-ink-200 bg-surface shadow-sm", className)}>
       {children}
     </div>
   );
 }
 
 /**
- * Drifting, blurred aurora ribbons. Place inside a `relative overflow-hidden`
- * container; it sits behind content and ignores pointer events.
+ * Quiet hero backdrop: a single soft blue light at the top edge, with an
+ * optional faint grid. Place inside a `relative overflow-hidden` container; it
+ * sits behind content and ignores pointer events.
  */
 export function AuroraBackdrop({ className, grid = false }: { className?: string; grid?: boolean }) {
   return (
     <div aria-hidden="true" className={cn("pointer-events-none absolute inset-0 -z-10 overflow-hidden", className)}>
-      <div className="animate-aurora-1 absolute -top-1/3 left-[-10%] h-[70%] w-[65%] rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklab,var(--color-aurora-600)_38%,transparent),transparent)] blur-3xl" />
-      <div className="animate-aurora-2 absolute -top-1/4 right-[-15%] h-[65%] w-[60%] rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklab,var(--color-borealis-500)_30%,transparent),transparent)] blur-3xl" />
-      <div className="animate-aurora-3 absolute top-1/4 left-1/4 h-[55%] w-[50%] rounded-full bg-[radial-gradient(closest-side,color-mix(in_oklab,#6366f1_20%,transparent),transparent)] blur-3xl" />
+      <div className="absolute inset-x-0 top-0 h-[32rem] bg-[radial-gradient(ellipse_60%_100%_at_50%_0%,color-mix(in_oklab,var(--color-aurora-600)_14%,transparent),transparent)]" />
+      <div className="absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-aurora-600/40 to-transparent" />
       {grid && <div className="bg-grid absolute inset-0" />}
     </div>
   );
@@ -111,9 +110,9 @@ export function SeverityBadge({ severity }: { severity: Severity }) {
 }
 
 export function scoreColor(score: number): string {
-  if (score >= 80) return "#4f9dff";
+  if (score >= 80) return "#3b82f6";
   if (score >= 50) return "#fbbf24";
-  return "#fb7185";
+  return "#f87171";
 }
 
 export function ScoreRing({ score, size = 64 }: { score: number | null; size?: number }) {
@@ -137,12 +136,7 @@ export function ScoreRing({ score, size = 64 }: { score: number | null; size?: n
             strokeDasharray={circumference}
             strokeDashoffset={circumference * (1 - value / 100)}
             className="animate-ring-fill"
-            style={
-              {
-                "--ring-circumference": circumference,
-                filter: `drop-shadow(0 0 ${Math.round(size / 16)}px ${scoreColor(value)}99)`,
-              } as CSSProperties
-            }
+            style={{ "--ring-circumference": circumference } as CSSProperties}
           />
         )}
       </svg>
@@ -228,7 +222,7 @@ export function Notice({
 export function Logo({ href = "/" }: { href?: string }) {
   return (
     <Link href={href} className="group flex items-center gap-2 font-bold tracking-tight text-ink-900">
-      <span className="animate-glow-pulse flex h-8 w-8 items-center justify-center rounded-lg bg-linear-to-br from-aurora-600 to-borealis-600 text-sm text-on-accent transition-transform duration-500 group-hover:rotate-[8deg] group-hover:scale-110">
+      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-sm text-on-accent ring-1 ring-inset ring-white/15 transition-colors group-hover:bg-accent-hover">
         A
       </span>
       <span className="text-lg">

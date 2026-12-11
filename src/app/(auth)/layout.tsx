@@ -9,7 +9,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
         <Logo />
       </header>
       <main className="flex flex-1 items-start justify-center px-4 pt-6 pb-16 sm:pt-12">
-        <div className="animate-fade-up w-full max-w-md rounded-2xl border border-ink-200 bg-surface/80 p-8 shadow-[0_30px_80px_-40px_var(--color-aurora-600)] backdrop-blur-xl">
+        <div className="animate-fade-up w-full max-w-md rounded-2xl border border-ink-200 bg-surface p-8 shadow-2xl shadow-black/60">
           {children}
         </div>
       </main>

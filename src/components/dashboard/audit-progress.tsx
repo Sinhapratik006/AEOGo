@@ -114,7 +114,7 @@ export function AuditProgress({
     <Card className="overflow-hidden">
       <div className="h-1.5 w-full overflow-hidden bg-ink-100">
         <div
-          className="h-full bg-aurora-600 transition-all duration-500 ease-out"
+          className="h-full bg-accent transition-all duration-500 ease-out"
           style={{ width: `${Math.min(100, percentage)}%` }}
         />
       </div>

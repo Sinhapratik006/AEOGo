@@ -1,6 +1,11 @@
 /** Public base URL of the app, without a trailing slash. */
 export function appUrl(): string {
-  const raw = process.env.APP_URL || "http://localhost:3000";
+  // On Vercel, fall back to the project's production domain so a missing
+  // APP_URL never sends OAuth or redirects to localhost.
+  const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const raw =
+    process.env.APP_URL ||
+    (vercelHost ? `https://${vercelHost}` : "http://localhost:3000");
   return raw.replace(/\/+$/, "");
 }
 

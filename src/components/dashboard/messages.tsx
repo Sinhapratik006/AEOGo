@@ -47,7 +47,7 @@ export function InboxItem({
           aria-hidden="true"
           className={cn(
             "mt-1.5 h-2 w-2 shrink-0 rounded-full transition",
-            unread ? "bg-aurora-600 shadow-[0_0_10px_var(--color-aurora-600)]" : "bg-transparent",
+            unread ? "bg-accent" : "bg-transparent",
           )}
         />
         <div className="min-w-0 flex-1">
@@ -126,7 +126,7 @@ export function ComposeMessageForm({ recipients }: { recipients: Array<{ email: 
               className={cn(
                 "cursor-pointer rounded-md px-3 py-1.5 text-sm font-medium transition duration-300",
                 to === value
-                  ? "bg-aurora-600 text-on-accent shadow-[0_0_16px_-4px_var(--color-aurora-600)]"
+                  ? "bg-accent text-on-accent"
                   : "text-ink-600 hover:text-ink-900",
               )}
             >

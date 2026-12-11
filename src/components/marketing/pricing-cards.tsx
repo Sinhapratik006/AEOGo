@@ -9,11 +9,11 @@ export function PricingCards() {
           key={plan.id}
           className={cn(
             "reveal card-glow relative flex flex-col rounded-2xl border bg-surface p-8",
-            plan.highlighted ? "border-aurora-600 ring-1 ring-aurora-600 shadow-[0_0_60px_-20px_var(--color-aurora-600)]" : "border-ink-200",
+            plan.highlighted ? "border-aurora-600 ring-1 ring-aurora-600" : "border-ink-200",
           )}
         >
           {plan.highlighted && (
-            <Badge tone="indigo" className="absolute -top-3 left-8 bg-aurora-600 text-on-accent ring-aurora-600">
+            <Badge tone="indigo" className="absolute -top-3 left-8 bg-accent text-on-accent ring-aurora-600">
               Most popular
             </Badge>
           )}

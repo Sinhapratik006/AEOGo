@@ -28,13 +28,13 @@ export function NavLinks({ unreadMessages = 0, isAdmin = false }: { unreadMessag
             className={cn(
               "inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition",
               active
-                ? "bg-aurora-50 text-aurora-700 shadow-[0_0_16px_-6px_var(--color-aurora-600)] ring-1 ring-aurora-200 ring-inset"
+                ? "bg-aurora-50 text-aurora-700 ring-1 ring-aurora-200 ring-inset"
                 : "text-ink-600 hover:bg-ink-100 hover:text-ink-900",
             )}
           >
             {link.label}
             {badge !== null && (
-              <span className="inline-flex min-w-5 animate-glow-pulse items-center justify-center rounded-full bg-aurora-600 px-1.5 text-[11px] leading-5 font-bold text-on-accent">
+              <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[11px] leading-5 font-bold text-on-accent">
                 {badge > 99 ? "99+" : badge}
                 <span className="sr-only"> unread</span>
               </span>
