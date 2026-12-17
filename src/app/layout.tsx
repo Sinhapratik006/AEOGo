@@ -22,16 +22,16 @@ const geistMono = localFont({
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl()),
   title: {
-    default: "AEOGo: AEO, SEO and GEO for Google and AI search",
-    template: "%s · AEOGo",
+    default: "CrawlSite.si: AEO, SEO and GEO for Google and AI search",
+    template: "%s · CrawlSite.si",
   },
   description:
-    "AEOGo audits your website for Google, ChatGPT, Perplexity and Google AI Overviews, writes the fixes with AI, and keeps monitoring your AEO, SEO and GEO scores automatically.",
-  applicationName: "AEOGo",
+    "CrawlSite.si audits your website for Google, ChatGPT, Perplexity and Google AI Overviews, writes the fixes with AI, and keeps monitoring your AEO, SEO and GEO scores automatically.",
+  applicationName: "CrawlSite.si",
   openGraph: {
     type: "website",
-    siteName: "AEOGo",
-    title: "AEOGo: AEO, SEO and GEO for Google and AI search",
+    siteName: "CrawlSite.si",
+    title: "CrawlSite.si: AEO, SEO and GEO for Google and AI search",
     description:
       "Rank on Google and get cited by AI: automated AEO, SEO and GEO audits with AI-written fixes, monitored continuously.",
   },

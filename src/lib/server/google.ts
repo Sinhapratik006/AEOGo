@@ -51,7 +51,7 @@ export function googleAuthUrl({
     code_challenge: codeChallenge(codeVerifier),
     code_challenge_method: "S256",
     // Ask Google to return an ID token too, and force account selection so a
-    // signed-in Google user isn't silently re-linked to the wrong AEOGo account.
+    // signed-in Google user isn't silently re-linked to the wrong CrawlSite.si account.
     access_type: "online",
     prompt: "select_account",
   });

@@ -106,7 +106,7 @@ export function LoginForm({ next, error: urlError }: { next: string | null; erro
       <p className="text-center text-xs text-ink-500">— Or continue with —</p>
       <GoogleButton href={googleHref} className="w-full" />
       <p className="text-center text-sm text-ink-600">
-        New to AEOGo?{" "}
+        New to CrawlSite.si?{" "}
         <Link
           href={next ? `/signup?next=${encodeURIComponent(next)}` : "/signup"}
           className="font-semibold text-aurora-600 hover:text-aurora-500"

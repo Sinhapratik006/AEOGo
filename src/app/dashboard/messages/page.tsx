@@ -29,7 +29,7 @@ async function Inbox() {
             Messages {unread > 0 && <Badge tone="indigo">{unread} unread</Badge>}
           </span>
         }
-        description="Updates and announcements from the AEOGo team."
+        description="Updates and announcements from the CrawlSite.si team."
         actions={
           user.isAdmin ? (
             <ButtonLink href="/dashboard/admin/messages" size="sm">
@@ -39,7 +39,7 @@ async function Inbox() {
         }
       />
       {items.length === 0 ? (
-        <EmptyState title="No messages yet" description="When the AEOGo team sends you a message, it'll show up here." />
+        <EmptyState title="No messages yet" description="When the CrawlSite.si team sends you a message, it'll show up here." />
       ) : (
         <Card className="divide-y divide-ink-100 overflow-hidden">
           {items.map((m, index) => (
@@ -49,7 +49,7 @@ async function Inbox() {
               index={index}
               subject={m.subject}
               body={m.body}
-              sender={m.senderName ?? "AEOGo team"}
+              sender={m.senderName ?? "CrawlSite.si team"}
               sentAt={formatDateTime(m.createdAt)}
               unread={!m.readAt}
             />

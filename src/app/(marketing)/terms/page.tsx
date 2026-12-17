@@ -4,19 +4,19 @@ import { ProsePage } from "@/components/marketing/prose-page";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
-  description: "The terms that govern your use of AEOGo.",
+  description: "The terms that govern your use of CrawlSite.si.",
 };
 
 export default function TermsPage() {
   return (
     <ProsePage title="Terms of Service" updated="October 21, 2026">
       <p>
-        These terms govern your use of AEOGo (&quot;we&quot;, &quot;us&quot;), an automated Answer Engine Optimization
+        These terms govern your use of CrawlSite.si (&quot;we&quot;, &quot;us&quot;), an automated Answer Engine Optimization
         service. By creating an account or purchasing a plan you agree to them.
       </p>
       <h2>The service</h2>
       <p>
-        AEOGo crawls the public pages of websites you add to your account, reports issues that affect how AI answer
+        CrawlSite.si crawls the public pages of websites you add to your account, reports issues that affect how AI answer
         engines read your site, and generates suggested fixes. Suggestions are provided as drafts for you to review;
         we never modify your website. AI-generated content can contain mistakes, so review every suggestion before
         publishing it.
@@ -36,7 +36,7 @@ export default function TermsPage() {
       </p>
       <h2>Availability</h2>
       <p>
-        We aim to keep AEOGo available and accurate, but the service is provided &quot;as is&quot; without warranties of
+        We aim to keep CrawlSite.si available and accurate, but the service is provided &quot;as is&quot; without warranties of
         any kind. Search and AI engines decide independently what to show; we can&apos;t guarantee rankings, citations
         or traffic.
       </p>

@@ -103,14 +103,14 @@ async function handleCallback(
     const sessionUser = await getSessionUser();
     if (!sessionUser) {
       clearOAuthCookies(cookieStore);
-      return loginError("Please sign in to your AEOGo account before connecting Google.", next, req);
+      return loginError("Please sign in to your CrawlSite.si account before connecting Google.", next, req);
     }
-    // Only link when the Google account's email matches the AEOGo account's
+    // Only link when the Google account's email matches the CrawlSite.si account's
     // email, so a signed-in user can't attach someone else's Google account.
     if (googleUser.email.toLowerCase() !== sessionUser.email.toLowerCase()) {
       clearOAuthCookies(cookieStore);
       return loginError(
-        "This Google account is registered to a different email address than your AEOGo account.",
+        "This Google account is registered to a different email address than your CrawlSite.si account.",
         next,
         req,
       );
@@ -123,7 +123,7 @@ async function handleCallback(
     if (byGoogle[0] && byGoogle[0].id !== sessionUser.id) {
       clearOAuthCookies(cookieStore);
       return loginError(
-        "This Google account is already connected to another AEOGo account.",
+        "This Google account is already connected to another CrawlSite.si account.",
         next,
         req,
       );

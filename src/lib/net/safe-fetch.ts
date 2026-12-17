@@ -63,7 +63,7 @@ export interface SafeResponse {
 const ALLOWED_PORTS = new Set(["", "80", "443"]);
 
 export function crawlerUserAgent(): string {
-  return `Mozilla/5.0 (compatible; AEOGoBot/1.0; +${appUrl()}/bot)`;
+  return `Mozilla/5.0 (compatible; CrawlSiteBot/1.0; +${appUrl()}/bot)`;
 }
 
 export function assertFetchableUrl(input: string | URL): URL {

@@ -36,7 +36,7 @@ async function SettingsView() {
       <Card className="flex items-center justify-between p-6">
         <div>
           <h2 className="font-semibold text-ink-900">Sign out</h2>
-          <p className="mt-1 text-sm text-ink-600">Sign out of AEOGo on this device.</p>
+          <p className="mt-1 text-sm text-ink-600">Sign out of CrawlSite.si on this device.</p>
         </div>
         <LogoutButton className={buttonClasses("secondary", "sm")} />
       </Card>

@@ -1,4 +1,4 @@
-# AEOGo web app
+# CrawlSite.si web app
 
 Full-stack SaaS for automated Answer Engine Optimization (AEO): marketing site, auth,
 Dodo Payments subscriptions, a customer dashboard, and a background worker that audits
@@ -45,7 +45,7 @@ Start in **test mode** (`DODO_PAYMENTS_ENVIRONMENT=test_mode`) and switch to `li
 when you're ready to take real payments.
 
 1. **Products** (Dashboard → Products → Create): create three **subscription** products,
-   e.g. "AEOGo Starter" $29, "AEOGo Growth" $79, "AEOGo Pro" $199, billed every 1 month.
+   e.g. "CrawlSite.si Starter" $29, "CrawlSite.si Growth" $79, "CrawlSite.si Pro" $199, billed every 1 month.
    Set the **subscription period longer than the billing frequency** (e.g. 10 years). If
    they're equal, Dodo ends the subscription after a single charge. Copy each product id
    (`pdt_...`) into `DODO_PRODUCT_ID_STARTER`, `DODO_PRODUCT_ID_GROWTH` and `DODO_PRODUCT_ID_PRO`.

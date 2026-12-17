@@ -6,7 +6,7 @@ import { auditIntervalLabel, PLAN_LIST } from "@/lib/plans";
 export const metadata: Metadata = {
   title: "Pricing",
   description:
-    "AEOGo plans start at $19/month: automated AEO audits, AI-written fixes, llms.txt and schema generation, and continuous monitoring.",
+    "CrawlSite.si plans start at $19/month: automated AEO audits, AI-written fixes, llms.txt and schema generation, and continuous monitoring.",
 };
 
 const ROWS: Array<{ label: string; value: (plan: (typeof PLAN_LIST)[number]) => string }> = [

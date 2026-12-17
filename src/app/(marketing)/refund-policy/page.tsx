@@ -3,13 +3,13 @@ import { ProsePage } from "@/components/marketing/prose-page";
 
 export const metadata: Metadata = {
   title: "Refund Policy",
-  description: "AEOGo's cancellation and refund policy.",
+  description: "CrawlSite.si's cancellation and refund policy.",
 };
 
 export default function RefundPolicyPage() {
   return (
     <ProsePage title="Refund Policy" updated="October 21, 2026">
-      <p>We want you to be happy with AEOGo. This policy explains cancellations and refunds.</p>
+      <p>We want you to be happy with CrawlSite.si. This policy explains cancellations and refunds.</p>
       <h2>Cancel anytime</h2>
       <p>
         You can cancel a plan at any time from the website&apos;s page in your dashboard or through the billing portal.

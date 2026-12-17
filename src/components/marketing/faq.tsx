@@ -7,12 +7,12 @@ export const FAQ_ITEMS: Array<{ question: string; answer: string }> = [
   {
     question: "What's the difference between AEO, SEO and GEO?",
     answer:
-      "SEO (Search Engine Optimization) gets your pages crawled, indexed and ranked by Google and Bing: sitemaps, canonicals, titles, descriptions, headings, speed, HTTPS and mobile. AEO (Answer Engine Optimization) makes sure AI assistants can reach your site and pull a direct answer from it. GEO (Generative Engine Optimization) makes your content trustworthy and quotable enough for ChatGPT, Perplexity, Gemini and AI Overviews to cite: statistics, sources, author and date signals, lists and a clearly defined brand. AEOGo scores all three separately in every audit.",
+      "SEO (Search Engine Optimization) gets your pages crawled, indexed and ranked by Google and Bing: sitemaps, canonicals, titles, descriptions, headings, speed, HTTPS and mobile. AEO (Answer Engine Optimization) makes sure AI assistants can reach your site and pull a direct answer from it. GEO (Generative Engine Optimization) makes your content trustworthy and quotable enough for ChatGPT, Perplexity, Gemini and AI Overviews to cite: statistics, sources, author and date signals, lists and a clearly defined brand. CrawlSite.si scores all three separately in every audit.",
   },
   {
     question: "Do I still need a separate SEO tool?",
     answer:
-      "For most sites, no. Every AEOGo audit includes a full technical and on-page SEO report with its own score, plus AI-written titles and meta descriptions. If you need keyword rank tracking or backlink research, a dedicated tool still helps; AEOGo focuses on everything you can fix on your own site.",
+      "For most sites, no. Every CrawlSite.si audit includes a full technical and on-page SEO report with its own score, plus AI-written titles and meta descriptions. If you need keyword rank tracking or backlink research, a dedicated tool still helps; CrawlSite.si focuses on everything you can fix on your own site.",
   },
   {
     question: "What happens after I subscribe?",
@@ -20,14 +20,14 @@ export const FAQ_ITEMS: Array<{ question: string; answer: string }> = [
       "You enter your website address and check out. As soon as the payment is confirmed, our crawler starts auditing your site. Your first report, including AI-written fixes, is usually ready within 5 to 15 minutes depending on the size of your site. After that, audits run automatically on your plan's schedule.",
   },
   {
-    question: "Does AEOGo change my website?",
+    question: "Does CrawlSite.si change my website?",
     answer:
-      "No. AEOGo never logs in to or edits your site. Every fix is a ready-to-paste suggestion (titles, descriptions, robots.txt, llms.txt and schema markup) that you or your developer review and publish.",
+      "No. CrawlSite.si never logs in to or edits your site. Every fix is a ready-to-paste suggestion (titles, descriptions, robots.txt, llms.txt and schema markup) that you or your developer review and publish.",
   },
   {
     question: "Does it work with WordPress, Shopify, Webflow or custom sites?",
     answer:
-      "Yes. AEOGo reads your public website the same way AI crawlers do, so it works with any platform or framework.",
+      "Yes. CrawlSite.si reads your public website the same way AI crawlers do, so it works with any platform or framework.",
   },
   {
     question: "Can I cancel at any time?",

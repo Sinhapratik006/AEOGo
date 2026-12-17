@@ -12,7 +12,7 @@ import { unreadMessageCount } from "@/lib/server/messages";
 const getUnreadCount = cache(unreadMessageCount);
 
 export const metadata: Metadata = {
-  title: { default: "Dashboard", template: "%s · AEOGo" },
+  title: { default: "Dashboard", template: "%s · CrawlSite.si" },
   robots: { index: false, follow: false },
 };
 

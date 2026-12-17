@@ -32,7 +32,7 @@ export const PLANS: Record<PlanId, Plan> = {
   free: {
     id: "free",
     name: "Free",
-    tagline: "Try AEOGo on one website at no cost. No card required.",
+    tagline: "Try CrawlSite.si on one website at no cost. No card required.",
     priceMonthly: 0,
     maxWebsites: 1,
     maxPages: 10,

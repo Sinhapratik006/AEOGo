@@ -170,11 +170,11 @@ export default function HomePage() {
         data={{
           "@context": "https://schema.org",
           "@graph": [
-            { "@type": "Organization", "@id": `${base}/#organization`, name: "AEOGo", url: `${base}/` },
+            { "@type": "Organization", "@id": `${base}/#organization`, name: "CrawlSite.si", url: `${base}/` },
             {
               "@type": "WebSite",
               "@id": `${base}/#website`,
-              name: "AEOGo",
+              name: "CrawlSite.si",
               url: `${base}/`,
               publisher: { "@id": `${base}/#organization` },
             },
@@ -198,7 +198,7 @@ export default function HomePage() {
               Rank on Google. <span className="text-aurora">Get cited by AI.</span>
             </h1>
             <p className="animate-fade-up mt-6 max-w-xl text-lg leading-relaxed text-ink-600 [animation-delay:200ms]">
-              AEOGo audits your site for answer engines, search engines and generative engines in one pass, finds
+              CrawlSite.si audits your site for answer engines, search engines and generative engines in one pass, finds
               everything that stops Google, ChatGPT and Perplexity from ranking and citing you, and writes the fixes.
               Then it keeps watching, automatically.
             </p>
@@ -282,7 +282,7 @@ export default function HomePage() {
       <section id="aeo-seo-geo" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20 sm:px-6">
         <h2 className="reveal text-3xl font-bold tracking-tight text-ink-950">One audit. Three scores. Every fix.</h2>
         <p className="mt-3 max-w-2xl text-ink-600">
-          Classic search, AI answers and generative citations reward different things. AEOGo checks all three
+          Classic search, AI answers and generative citations reward different things. CrawlSite.si checks all three
           separately, so you know exactly what to fix for each, and no issue is counted twice.
         </p>
         <div className="mt-10 grid gap-6 lg:grid-cols-3">
@@ -327,7 +327,7 @@ export default function HomePage() {
 
       <section id="how-it-works" className="scroll-mt-20 border-y border-ink-100 bg-ink-50/60">
         <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-          <h2 className="reveal text-3xl font-bold tracking-tight text-ink-950">How AEOGo works</h2>
+          <h2 className="reveal text-3xl font-bold tracking-tight text-ink-950">How CrawlSite.si works</h2>
           <p className="mt-3 max-w-2xl text-ink-600">
             Buy a plan, give us your website address, and the automation takes it from there.
           </p>
@@ -348,7 +348,7 @@ export default function HomePage() {
       <section id="features" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-20 sm:px-6">
         <h2 className="reveal text-3xl font-bold tracking-tight text-ink-950">Fixes, not just a report</h2>
         <p className="mt-3 max-w-2xl text-ink-600">
-          SEO tools optimize for blue links. AEO tools optimize for AI answers. AEOGo does both, plus the trust signals
+          SEO tools optimize for blue links. AEO tools optimize for AI answers. CrawlSite.si does both, plus the trust signals
           generative engines need before they cite you.
         </p>
         <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">

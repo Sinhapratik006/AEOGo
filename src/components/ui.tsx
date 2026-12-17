@@ -223,10 +223,10 @@ export function Logo({ href = "/" }: { href?: string }) {
   return (
     <Link href={href} className="group flex items-center gap-2 font-bold tracking-tight text-ink-900">
       <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-sm text-on-accent ring-1 ring-inset ring-white/15 transition-colors group-hover:bg-accent-hover">
-        A
+        C
       </span>
       <span className="text-lg">
-        AEO<span className="text-aurora-600">Go</span>
+        CrawlSite<span className="text-aurora-600">.si</span>
       </span>
     </Link>
   );

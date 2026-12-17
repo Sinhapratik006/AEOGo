@@ -73,19 +73,19 @@ function layout(title: string, paragraphs: string[], cta?: { label: string; url:
     : "";
   return `<!doctype html><html><body style="margin:0;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a">
 <div style="max-width:560px;margin:0 auto;padding:32px 24px">
-<p style="font-weight:700;font-size:18px;margin:0 0 24px;color:#4f46e5">AEOGo</p>
+<p style="font-weight:700;font-size:18px;margin:0 0 24px;color:#4f46e5">CrawlSite.si</p>
 <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:28px">
 <h1 style="font-size:20px;margin:0 0 16px">${escapeHtml(title)}</h1>${body}${button}
 </div>
-<p style="font-size:12px;color:#64748b;margin-top:24px">You're receiving this because you have an AEOGo account.</p>
+<p style="font-size:12px;color:#64748b;margin-top:24px">You're receiving this because you have an CrawlSite.si account.</p>
 </div></body></html>`;
 }
 
 export function passwordResetEmail(to: string, name: string, resetUrl: string): EmailMessage {
   return {
     to,
-    subject: "Reset your AEOGo password",
-    text: `Hi ${name},\n\nUse the link below to reset your AEOGo password. It expires in 1 hour.\n\n${resetUrl}\n\nIf you didn't request this, you can ignore this email.`,
+    subject: "Reset your CrawlSite.si password",
+    text: `Hi ${name},\n\nUse the link below to reset your CrawlSite.si password. It expires in 1 hour.\n\n${resetUrl}\n\nIf you didn't request this, you can ignore this email.`,
     html: layout(
       "Reset your password",
       [

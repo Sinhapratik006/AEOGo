@@ -3,13 +3,13 @@ import { ProsePage } from "@/components/marketing/prose-page";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
-  description: "How AEOGo collects, uses and protects your data.",
+  description: "How CrawlSite.si collects, uses and protects your data.",
 };
 
 export default function PrivacyPage() {
   return (
     <ProsePage title="Privacy Policy" updated="October 21, 2026">
-      <p>This policy explains what data AEOGo collects, why, and the choices you have.</p>
+      <p>This policy explains what data CrawlSite.si collects, why, and the choices you have.</p>
       <h2>Data we collect</h2>
       <ul>
         <li>

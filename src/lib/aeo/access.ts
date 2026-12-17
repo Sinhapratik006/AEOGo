@@ -23,7 +23,7 @@ export const TRAINING_BOTS = ["Google-Extended", "Applebot-Extended", "CCBot", "
 /** Search engine crawlers. Bing's index also feeds ChatGPT search and Copilot. */
 export const SEARCH_ENGINE_BOTS = ["Googlebot", "Bingbot"];
 
-export const CRAWLER_TOKEN = "AEOGoBot";
+export const CRAWLER_TOKEN = "CrawlSiteBot";
 
 /**
  * User agents of the AI crawlers that fetch pages for answers, as they announce themselves.
