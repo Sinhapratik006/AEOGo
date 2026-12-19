@@ -1112,7 +1112,7 @@ export async function PagesTab({ auditId }: { auditId: string }) {
   );
 }
 
-const TRIGGER_LABEL: Record<string, string> = { initial: "First audit", scheduled: "Automatic", manual: "On demand" };
+const TRIGGER_LABEL: Record<string, string> = { initial: "First audit", scheduled: "Automatic", manual: "On demand", commit: "Commit" };
 
 export function HistoryTab({ audits }: { audits: Audit[] }) {
   if (audits.length === 0) return <EmptyState title="No audits yet" description="Your audit history will appear here." />;

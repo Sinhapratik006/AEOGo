@@ -3,7 +3,7 @@ import { getDb } from "@/db";
 import { issues, pages, type Audit } from "@/db/schema";
 import { compareIssues, compareQuestions, compareScores, compareStandings, type AuditDetail, type ProgressReport } from "./progress";
 
-async function loadDetail(auditId: string): Promise<AuditDetail> {
+export async function loadDetail(auditId: string): Promise<AuditDetail> {
   const db = getDb();
   const [pageRows, issueRows] = await Promise.all([
     db.select({ url: pages.url, statusCode: pages.statusCode }).from(pages).where(eq(pages.auditId, auditId)),

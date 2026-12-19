@@ -12,6 +12,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 // Relative imports only: drizzle-kit loads this file without tsconfig path aliases.
+import type { BrandVision, VisionCheck } from "../lib/aeo/brand-vision";
+import type { FixList } from "../lib/aeo/fix-list";
 import type { GrowthPlan } from "../lib/aeo/growth-plan";
 import type { Scoring } from "../lib/aeo/scoring";
 import type { VisibilityReport } from "../lib/aeo/visibility";
@@ -127,6 +129,14 @@ export const websites = pgTable(
     lastAuditAt: tstz("last_audit_at"),
     nextAuditAt: tstz("next_audit_at"),
     activatedAt: tstz("activated_at"),
+    /** How the customer wants AI to describe them. Null until they write it. */
+    brandVision: jsonb("brand_vision").$type<BrandVision>(),
+    /** Signs this website's GitHub webhook. Null: no repo connected. */
+    repoSecret: text("repo_secret"),
+    /** The connected repo ("owner/name"), known once GitHub has called the webhook. */
+    repoName: text("repo_name"),
+    /** Minutes the website takes to deploy after a push. */
+    repoDeployMinutes: integer("repo_deploy_minutes").notNull().default(5),
     /** Customer-chosen questions to ask AI search. Null: the AI picks them. */
     trackedQuestions: jsonb("tracked_questions").$type<string[]>(),
     /** Competitor domains to compare citations with. */
@@ -231,6 +241,10 @@ export const audits = pgTable(
     scoring: jsonb("scoring").$type<Scoring>(),
     /** Competitors, marketing platforms and content ideas. Null when none has been written yet. */
     growth: jsonb("growth").$type<GrowthPlan>(),
+    /** How AI describes the business compared with its vision. Null when no vision was set. */
+    visionCheck: jsonb("vision_check").$type<VisionCheck>(),
+    /** The fixes needed at the time, for the timeline. Null for audits from before it existed. */
+    fixList: jsonb("fix_list").$type<FixList>(),
     /** Real AI/search visibility, measured by asking AI search customer questions. */
     visibilityScore: integer("visibility_score"),
     visibility: jsonb("visibility").$type<VisibilityReport>(),
@@ -247,6 +261,29 @@ export const audits = pgTable(
     uniqueIndex("audits_one_open_per_website")
       .on(t.websiteId)
       .where(sql`status in ('queued', 'running')`),
+  ],
+);
+
+/** Commits pushed to a connected repo, and the audit that checked them. */
+export const repoCommits = pgTable(
+  "repo_commits",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    websiteId: uuid("website_id")
+      .notNull()
+      .references(() => websites.id, { onDelete: "cascade" }),
+    sha: text("sha").notNull(),
+    message: text("message").notNull(),
+    author: text("author").notNull(),
+    url: text("url"),
+    /** Null while waiting for the website to deploy. */
+    auditId: uuid("audit_id").references(() => audits.id, { onDelete: "set null" }),
+    createdAt: tstz("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("repo_commits_website_sha_key").on(t.websiteId, t.sha),
+    index("repo_commits_website_id_idx").on(t.websiteId, t.createdAt),
+    index("repo_commits_waiting_idx").on(t.websiteId).where(sql`audit_id is null`),
   ],
 );
 
@@ -359,6 +396,7 @@ export type AuditRecipient = typeof auditRecipients.$inferSelect;
 export type Website = typeof websites.$inferSelect;
 export type WebsiteContact = typeof websiteContacts.$inferSelect;
 export type Audit = typeof audits.$inferSelect;
+export type RepoCommit = typeof repoCommits.$inferSelect;
 export type Page = typeof pages.$inferSelect;
 export type Issue = typeof issues.$inferSelect;
 export type Draft = typeof drafts.$inferSelect;

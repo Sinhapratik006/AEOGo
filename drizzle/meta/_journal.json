@@ -85,6 +85,20 @@
       "when": 1797660669029,
       "tag": "0011_growth_plan",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797667081381,
+      "tag": "0012_commit_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797667377687,
+      "tag": "0013_brand_vision",
+      "breakpoints": true
     }
   ]
 }

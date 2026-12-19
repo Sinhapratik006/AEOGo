@@ -24,15 +24,19 @@ import { requireUser } from "@/lib/server/auth";
 import { ChecksTab, FixesTab, HistoryTab, PagesTab, ScoreCards, StatusBanner, VisibilityTab } from "./sections";
 import { GrowthTab } from "./growth-tab";
 import { ProgressTab } from "./progress-tab";
+import { TimelineTab } from "./timeline-tab";
 import { TrackingTab } from "./tracking-tab";
+import { VisionTab } from "./vision-tab";
 import { AuditProgress } from "@/components/dashboard/audit-progress";
 
 export const metadata: Metadata = { title: "Website" };
 
 const TABS = [
   { id: "growth", label: "Growth plan" },
+  { id: "vision", label: "How AI sees you" },
   { id: "visibility", label: "Real visibility" },
   { id: "progress", label: "Progress" },
+  { id: "timeline", label: "Commits & fixes" },
   { id: "tracking", label: "Questions & competitors" },
   { id: "aeo", label: "AEO" },
   { id: "seo", label: "SEO" },
@@ -246,8 +250,10 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
               <ChecksTab kind={tab} audit={latestCompleted} websiteId={site.id} />
             )}
             {tab === "growth" && <GrowthTab site={site} audit={latestCompleted} />}
+            {tab === "vision" && <VisionTab site={site} audit={latestCompleted} />}
             {tab === "visibility" && <VisibilityTab audit={latestCompleted} previous={previousCompleted} canCompare={plan.maxCompetitors > 0} />}
             {tab === "progress" && <ProgressTab site={site} audit={latestCompleted} previous={previousCompleted} />}
+            {tab === "timeline" && <TimelineTab site={site} />}
             {tab === "tracking" && <TrackingTab site={site} audit={latestCompleted} />}
             {tab === "fixes" && <FixesTab websiteId={site.id} hasCompletedAudit />}
             {tab === "pages" && <PagesTab auditId={latestCompleted.id} />}

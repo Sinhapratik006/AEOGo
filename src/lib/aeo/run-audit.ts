@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { audits, drafts, issues, pages, users, websites, type Website } from "@/db/schema";
-import { isAutomationStatus, type DraftField, type Severity } from "../constants";
+import { isAutomationStatus, type AuditTrigger, type DraftField, type Severity } from "../constants";
 import { auditReadyEmail, progressReportEmail, sendEmail, sendEmailSafely } from "../email";
 import { envInt } from "../env";
 import { PLANS, type Plan } from "../plans";
@@ -17,7 +17,10 @@ import type { GrowthPlan } from "./growth-plan";
 import { AEO_CODES, issueInfo } from "./issues";
 import { measureSpeed } from "./pagespeed";
 import { isReportDue } from "./progress";
-import { buildProgressReport } from "./progress-report";
+import type { VisionCheck } from "./brand-vision";
+import { checkVision } from "./vision-check";
+import { buildFixList, type FixList } from "./fix-list";
+import { buildProgressReport, loadDetail } from "./progress-report";
 import { overallScore, scorePage, scoreSite } from "./score";
 import { buildScoring, type AiReview, type CrawlerAccess } from "./scoring";
 import { geoScore, seoScore, type SeoIssueRow } from "./seo";
@@ -54,6 +57,17 @@ async function previousVisibility(websiteId: string): Promise<VisibilityReport |
     .orderBy(desc(audits.finishedAt))
     .limit(1);
   return row?.visibility ?? null;
+}
+
+/** The fixes needed now, compared with the last completed audit. */
+async function currentFixList(auditId: string, websiteId: string): Promise<FixList> {
+  const [last] = await getDb()
+    .select({ id: audits.id })
+    .from(audits)
+    .where(and(eq(audits.websiteId, websiteId), eq(audits.status, "completed"), ne(audits.id, auditId)))
+    .orderBy(desc(audits.finishedAt))
+    .limit(1);
+  return buildFixList(await loadDetail(auditId), last ? await loadDetail(last.id) : null);
 }
 
 /** Asks AI search real customer questions to measure whether the site is actually found and cited. */
@@ -164,6 +178,46 @@ async function runGrowthPlan(auditId: string, website: Website, plan: Plan, craw
   }
 }
 
+/** Compares how AI describes the business with the customer's vision. Keeps the last result when a new check fails. */
+async function runVisionCheck(
+  auditId: string,
+  website: Website,
+  crawl: CrawlResult,
+  visibility: VisibilityReport,
+  trigger: AuditTrigger,
+): Promise<VisionCheck | null> {
+  const [last] = await getDb()
+    .select({ visionCheck: audits.visionCheck })
+    .from(audits)
+    .where(and(eq(audits.websiteId, website.id), eq(audits.status, "completed"), sql`${audits.visionCheck} is not null`))
+    .orderBy(desc(audits.finishedAt))
+    .limit(1);
+  const previous = last?.visionCheck ?? null;
+  // Commit checks run often and soon after a deploy; AI assistants won't have noticed the change yet.
+  if (!website.brandVision || visibility.status !== "completed" || trigger === "commit") return previous;
+  try {
+    return await checkVision(
+      {
+        vision: website.brandVision,
+        brand: visibility.brand,
+        domain: website.domain.replace(/^www\./, ""),
+        fromMemory: visibility.aiBrandSummary,
+        homepage: {
+          title: crawl.homepage?.title ?? "",
+          description: crawl.homepage?.description ?? "",
+          text: crawl.homepage?.textExcerpt ?? "",
+        },
+        pages: crawl.pages,
+        mentions: (visibility.offsiteMentions ?? []).map((m) => m.url),
+      },
+      previous,
+    );
+  } catch (err) {
+    console.error(`[audit ${auditId}] vision check failed`, err);
+    return previous;
+  }
+}
+
 /** Which crawlers are kept out, by robots.txt or by a firewall. */
 function crawlerAccess(crawl: CrawlResult): CrawlerAccess {
   const robots = crawl.robots;
@@ -211,10 +265,10 @@ async function failAudit(auditId: string, websiteId: string, message: string, ex
 /** Runs one claimed audit end to end. Never throws. */
 export async function runAudit(auditId: string): Promise<void> {
   const db = getDb();
-  let row: { website: Website } | undefined;
+  let row: { website: Website; trigger: AuditTrigger } | undefined;
   try {
     [row] = await db
-      .select({ website: websites })
+      .select({ website: websites, trigger: audits.trigger })
       .from(audits)
       .innerJoin(websites, eq(websites.id, audits.websiteId))
       .where(eq(audits.id, auditId));
@@ -225,7 +279,7 @@ export async function runAudit(auditId: string): Promise<void> {
   }
   if (!row) return;
   try {
-    await executeAudit(auditId, row.website);
+    await executeAudit(auditId, row.website, row.trigger);
   } catch (err) {
     const [stillExists] = await db
       .select({ id: audits.id })
@@ -243,7 +297,7 @@ export async function runAudit(auditId: string): Promise<void> {
   }
 }
 
-async function executeAudit(auditId: string, website: Website): Promise<void> {
+async function executeAudit(auditId: string, website: Website, trigger: AuditTrigger): Promise<void> {
   const db = getDb();
   if (!isAutomationStatus(website.status)) {
     await db
@@ -354,12 +408,15 @@ async function executeAudit(auditId: string, website: Website): Promise<void> {
   // Core Web Vitals and real AI visibility both call outside services, so they run side by side.
   await beat(crawl.pagesCrawled, "Measuring Core Web Vitals, reviewing your content and asking AI search about you", true);
   const speedUrls = crawl.pages.slice(0, Math.max(0, plan.speedChecks)).map((p) => p.url);
+  // A commit can't change what AI search says within minutes, so commit checks keep the last measurement
+  // and leave asking again (slow and costly) to the regular schedule.
+  const carriedVisibility = trigger === "commit" ? await previousVisibility(website.id) : null;
   const [speed, visibility, review] = await Promise.all([
     measureSpeed(speedUrls).catch((err: unknown) => {
       console.warn(`[audit ${auditId}] PageSpeed check failed:`, (err as Error).message);
       return { results: [], issues: [] as IssueInput[] };
     }),
-    runVisibility(website, plan, crawl, blockers, beat),
+    carriedVisibility ?? runVisibility(website, plan, crawl, blockers, beat),
     runContentReview(auditId, website, plan, crawl),
   ]);
   if (speed.issues.length) {
@@ -374,7 +431,10 @@ async function executeAudit(auditId: string, website: Website): Promise<void> {
   const score = scoring.pillars.aeo.final;
 
   await beat(crawl.pagesCrawled, "Finding your competitors and best marketing platforms", true);
-  const growth = await runGrowthPlan(auditId, website, plan, crawl, visibility);
+  const [growth, visionCheck] = await Promise.all([
+    runGrowthPlan(auditId, website, plan, crawl, visibility),
+    runVisionCheck(auditId, website, crawl, visibility, trigger),
+  ]);
 
   await beat(crawl.pagesCrawled, "Writing your fixes", true);
   const customerQuestions = visibility.status === "completed" ? visibility.questions.map((q) => q.question) : [];
@@ -383,6 +443,7 @@ async function executeAudit(auditId: string, website: Website): Promise<void> {
     (await writeMetaDrafts(auditId, website, plan, crawl, beat)) +
     (await writeContentDrafts(auditId, website, plan, crawl, customerQuestions, beat));
 
+  const fixList = await currentFixList(auditId, website.id);
   const finishedAt = new Date();
   const completed = await db.transaction(async (tx) => {
     const updated = await tx
@@ -402,6 +463,8 @@ async function executeAudit(auditId: string, website: Website): Promise<void> {
         geoScore: scoring.pillars.geo.final,
         scoring,
         growth,
+        visionCheck,
+        fixList,
         visibility,
         visibilityScore: visibility.status === "completed" ? visibility.score : null,
       })
@@ -413,7 +476,8 @@ async function executeAudit(auditId: string, website: Website): Promise<void> {
       .set({
         latestScore: score,
         lastAuditAt: finishedAt,
-        nextAuditAt: new Date(finishedAt.getTime() + plan.auditIntervalHours * 3_600_000),
+        // Commit checks that skipped AI visibility don't postpone the regular audit that measures it.
+        ...(carriedVisibility ? {} : { nextAuditAt: new Date(finishedAt.getTime() + plan.auditIntervalHours * 3_600_000) }),
         updatedAt: finishedAt,
       })
       .where(eq(websites.id, website.id));
@@ -483,6 +547,8 @@ async function writeSiteFixes(auditId: string, website: Website, crawl: CrawlRes
   const db = getDb();
   const origin = crawl.origin;
   const siteName = guessSiteName(crawl.homepage, origin);
+  // The files AI reads first should describe the business the way its owner wants.
+  const summary = website.brandVision?.statement ?? crawl.homepage?.description ?? "";
   const fixes: Array<{ field: DraftField; url: string; proposed: string; currentValue: string | null; rationale: string }> = [];
 
   if (crawl.robots) {
@@ -512,7 +578,7 @@ async function writeSiteFixes(auditId: string, website: Website, crawl: CrawlRes
     fixes.push({
       field: "llms_txt",
       url: `${origin}/llms.txt`,
-      proposed: buildLlmsTxt({ siteName, summary: crawl.homepage?.description ?? "", pages: crawl.pages }),
+      proposed: buildLlmsTxt({ siteName, summary, pages: crawl.pages }),
       currentValue: null,
       rationale: "Upload this file to the root of your site as /llms.txt so AI assistants get a curated map of your key pages.",
     });
@@ -522,7 +588,7 @@ async function writeSiteFixes(auditId: string, website: Website, crawl: CrawlRes
     fixes.push({
       field: "jsonld",
       url: crawl.homepage.url,
-      proposed: buildOrganizationJsonLd({ siteName, origin, description: crawl.homepage.description }),
+      proposed: buildOrganizationJsonLd({ siteName, origin, description: summary }),
       currentValue: null,
       rationale: `Paste this into the <head> of your homepage so AI engines know who you are. Check that "${siteName}" is your official name.`,
     });

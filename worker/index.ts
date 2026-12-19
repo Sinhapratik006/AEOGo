@@ -51,6 +51,7 @@ async function main() {
   const { getDb, closeDb } = await import("../src/db");
   const { runAudit } = await import("../src/lib/aeo/run-audit");
   const { envInt } = await import("../src/lib/env");
+  const { scheduleCommitAudits } = await import("../src/lib/commit-audits");
   const { aiEnabled, aiModel, aiProvider } = await import("../src/lib/aeo/ai-drafts");
 
   const db = getDb();
@@ -179,6 +180,8 @@ async function main() {
       if (now - lastSchedule >= SCHEDULE_INTERVAL_MS) {
         lastSchedule = now;
         await scheduleDueAudits();
+        const commitAudits = await scheduleCommitAudits(db);
+        if (commitAudits) console.log(`[worker] scheduled ${commitAudits} commit check(s)`);
       }
       if (now - lastCleanup >= CLEANUP_INTERVAL_MS) {
         lastCleanup = now;

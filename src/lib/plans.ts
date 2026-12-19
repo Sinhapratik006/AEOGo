@@ -24,6 +24,8 @@ export interface Plan {
   contentDraftsPerAudit: number;
   /** Manual "run audit now" requests allowed per 24 hours. */
   manualAuditsPerDay: number;
+  /** Checks of commits pushed to a connected GitHub repo per 24 hours. 0: not included. */
+  commitAuditsPerDay: number;
   /** Emails a progress report about once a week. */
   progressEmails: boolean;
   /** Key pages the AI reads and grades for the AEO, SEO and GEO scores. */
@@ -32,7 +34,7 @@ export interface Plan {
   customQuestions: boolean;
   /** Competitors compared in AI answers. */
   maxCompetitors: number;
-  /** Competitors, platforms and content ideas shown from the growth plan (each). */
+  /** Competitors, platforms, content ideas and brand vision fixes shown (each). */
   growthPlanItems: number;
   highlighted?: boolean;
   features: string[];
@@ -53,6 +55,7 @@ export const PLANS: Record<PlanId, Plan> = {
     speedChecks: 1,
     contentDraftsPerAudit: 1,
     manualAuditsPerDay: 1,
+    commitAuditsPerDay: 0,
     progressEmails: false,
     aiReviewPages: 1,
     customQuestions: false,
@@ -65,6 +68,7 @@ export const PLANS: Record<PlanId, Plan> = {
       "Real AI visibility check on 3 customer questions",
       "Claude AI content review of your homepage",
       "Your biggest issues, plus your top competitor and marketing platform",
+      "See how AI describes you compared with your vision",
       "Core Web Vitals for your homepage",
       "llms.txt and schema markup generator",
       "AEO, SEO & GEO score tracking",
@@ -84,6 +88,7 @@ export const PLANS: Record<PlanId, Plan> = {
     speedChecks: 3,
     contentDraftsPerAudit: 5,
     manualAuditsPerDay: 1,
+    commitAuditsPerDay: 5,
     progressEmails: true,
     aiReviewPages: 3,
     customQuestions: true,
@@ -98,7 +103,9 @@ export const PLANS: Record<PlanId, Plan> = {
       "Choose your own questions and compare with 2 competitors",
       "Claude AI content review of 3 key pages",
       "Weekly growth plan: competitors, best platforms to market on, ready-to-edit posts & content ideas",
+      "Brand vision: every fix to make AI describe you the way you want",
       "Weekly progress email: problems fixed, AI answers won & lost",
+      "GitHub commit checks: a dated AEO, SEO & GEO fix list, up to 5 a day",
       "Core Web Vitals on 3 key pages",
       "AI crawler access, robots.txt & firewall checks",
       "llms.txt and schema markup generator",
@@ -119,6 +126,7 @@ export const PLANS: Record<PlanId, Plan> = {
     speedChecks: 5,
     contentDraftsPerAudit: 15,
     manualAuditsPerDay: 3,
+    commitAuditsPerDay: 10,
     progressEmails: true,
     aiReviewPages: 5,
     customQuestions: true,
@@ -136,6 +144,7 @@ export const PLANS: Record<PlanId, Plan> = {
       "Core Web Vitals on 5 key pages",
       "Everything in Starter",
       "Up to 3 on-demand audits per day",
+      "Up to 10 GitHub commit checks per day",
       "CSV exports of every issue",
     ],
   },
@@ -153,6 +162,7 @@ export const PLANS: Record<PlanId, Plan> = {
     speedChecks: 10,
     contentDraftsPerAudit: 40,
     manualAuditsPerDay: 10,
+    commitAuditsPerDay: 25,
     progressEmails: true,
     aiReviewPages: 8,
     customQuestions: true,
@@ -169,6 +179,7 @@ export const PLANS: Record<PlanId, Plan> = {
       "Core Web Vitals on 10 key pages",
       "Everything in Growth",
       "Up to 10 on-demand audits per day",
+      "Up to 25 GitHub commit checks per day",
       "Priority crawling queue",
     ],
   },

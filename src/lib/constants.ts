@@ -36,7 +36,7 @@ export const CHECKOUT_ALLOWED_STATUSES: readonly WebsiteStatus[] = [
 ];
 
 export type AuditStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
-export type AuditTrigger = "initial" | "scheduled" | "manual";
+export type AuditTrigger = "initial" | "scheduled" | "manual" | "commit";
 export type Severity = "high" | "medium" | "low";
 export type DraftField = "title" | "description" | "llms_txt" | "robots_txt" | "jsonld" | "answer_summary" | "faq";
 export type DraftStatus = "draft" | "approved" | "rejected";
@@ -47,6 +47,9 @@ export const SESSION_TTL_DAYS = 30;
 export function isAutomationStatus(status: WebsiteStatus): boolean {
   return AUTOMATION_STATUSES.includes(status);
 }
+
+/** Choices for how long a website takes to deploy after a push. */
+export const DEPLOY_MINUTES: readonly number[] = [2, 5, 10, 20, 30];
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function isUuid(value: unknown): value is string {
