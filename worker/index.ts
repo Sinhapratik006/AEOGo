@@ -133,12 +133,14 @@ async function main() {
     await db.execute(sql`delete from password_reset_tokens where expires_at < now() - interval '1 day'`);
     await db.execute(sql`delete from rate_limits where window_start < now() - interval '2 days'`);
     await db.execute(sql`delete from webhook_events where processed_at is not null and received_at < now() - interval '90 days'`);
-    // Keep scores for every audit, but page-level detail only for the most recent ones.
+    // Keep scores for every audit, but page-level detail only for the most recent ones and
+    // the one the next progress email compares against.
     const old = sql`
       select id from (
         select id, row_number() over (partition by website_id order by queued_at desc) as rn
         from audits where status in ('completed', 'failed', 'cancelled')
       ) ranked where rn > ${KEEP_DETAILED_AUDITS}
+        and not exists (select 1 from websites w where w.last_report_audit_id = ranked.id)
     `;
     await db.execute(sql`delete from issues where audit_id in (${old})`);
     await db.execute(sql`delete from pages where audit_id in (${old})`);

@@ -24,6 +24,16 @@ export interface Plan {
   contentDraftsPerAudit: number;
   /** Manual "run audit now" requests allowed per 24 hours. */
   manualAuditsPerDay: number;
+  /** Emails a progress report about once a week. */
+  progressEmails: boolean;
+  /** Key pages the AI reads and grades for the AEO, SEO and GEO scores. */
+  aiReviewPages: number;
+  /** Customers can replace the AI-picked visibility questions with their own. */
+  customQuestions: boolean;
+  /** Competitors compared in AI answers. */
+  maxCompetitors: number;
+  /** Competitors, platforms and content ideas shown from the growth plan (each). */
+  growthPlanItems: number;
   highlighted?: boolean;
   features: string[];
 }
@@ -43,11 +53,18 @@ export const PLANS: Record<PlanId, Plan> = {
     speedChecks: 1,
     contentDraftsPerAudit: 1,
     manualAuditsPerDay: 1,
+    progressEmails: false,
+    aiReviewPages: 1,
+    customQuestions: false,
+    maxCompetitors: 0,
+    growthPlanItems: 1,
     features: [
       "1 website, up to 10 pages per audit",
       "Weekly automated AEO, SEO & GEO audits",
       "AI crawler access, robots.txt & firewall checks",
       "Real AI visibility check on 3 customer questions",
+      "Claude AI content review of your homepage",
+      "Your biggest issues, plus your top competitor and marketing platform",
       "Core Web Vitals for your homepage",
       "llms.txt and schema markup generator",
       "AEO, SEO & GEO score tracking",
@@ -67,12 +84,21 @@ export const PLANS: Record<PlanId, Plan> = {
     speedChecks: 3,
     contentDraftsPerAudit: 5,
     manualAuditsPerDay: 1,
+    progressEmails: true,
+    aiReviewPages: 3,
+    customQuestions: true,
+    maxCompetitors: 2,
+    growthPlanItems: 10,
     features: [
       "1 website, up to 100 pages per audit",
       "Weekly automated AEO, SEO & GEO audits",
       "20 AI-written title & description fixes per audit",
       "5 AI-written answer & FAQ blocks per audit",
       "AI visibility tracking: 5 questions, asked twice each",
+      "Choose your own questions and compare with 2 competitors",
+      "Claude AI content review of 3 key pages",
+      "Weekly growth plan: competitors, best platforms to market on, ready-to-edit posts & content ideas",
+      "Weekly progress email: problems fixed, AI answers won & lost",
       "Core Web Vitals on 3 key pages",
       "AI crawler access, robots.txt & firewall checks",
       "llms.txt and schema markup generator",
@@ -93,6 +119,11 @@ export const PLANS: Record<PlanId, Plan> = {
     speedChecks: 5,
     contentDraftsPerAudit: 15,
     manualAuditsPerDay: 3,
+    progressEmails: true,
+    aiReviewPages: 5,
+    customQuestions: true,
+    maxCompetitors: 5,
+    growthPlanItems: 10,
     highlighted: true,
     features: [
       "2 websites, up to 500 pages per audit each",
@@ -100,6 +131,8 @@ export const PLANS: Record<PlanId, Plan> = {
       "60 AI-written title & description fixes per audit",
       "15 AI-written answer & FAQ blocks per audit",
       "AI visibility tracking: 8 questions, asked twice each",
+      "Compare with 5 competitors in AI answers",
+      "Claude AI content review of 5 key pages",
       "Core Web Vitals on 5 key pages",
       "Everything in Starter",
       "Up to 3 on-demand audits per day",
@@ -120,12 +153,19 @@ export const PLANS: Record<PlanId, Plan> = {
     speedChecks: 10,
     contentDraftsPerAudit: 40,
     manualAuditsPerDay: 10,
+    progressEmails: true,
+    aiReviewPages: 8,
+    customQuestions: true,
+    maxCompetitors: 10,
+    growthPlanItems: 10,
     features: [
       "3 websites, up to 2,000 pages per audit each",
       "Daily automated audits",
       "150 AI-written title & description fixes per audit",
       "40 AI-written answer & FAQ blocks per audit",
       "AI visibility tracking: 12 questions, asked 3 times each",
+      "Compare with 10 competitors in AI answers",
+      "Claude AI content review of 8 key pages",
       "Core Web Vitals on 10 key pages",
       "Everything in Growth",
       "Up to 10 on-demand audits per day",

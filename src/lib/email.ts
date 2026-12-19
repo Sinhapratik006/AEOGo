@@ -1,4 +1,6 @@
+import { countChanges, type IssueChange, type ProgressReport, type ScoreChange } from "./aeo/progress";
 import { appUrl } from "./env";
+import { formatDate } from "./format";
 
 const EMAIL_FORMAT_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -66,7 +68,7 @@ export async function sendEmailSafely(message: EmailMessage): Promise<void> {
   }
 }
 
-function layout(title: string, paragraphs: string[], cta?: { label: string; url: string }): string {
+function layout(title: string, paragraphs: string[], cta?: { label: string; url: string }, footer = ""): string {
   const body = paragraphs.map((p) => `<p style="margin:0 0 16px;line-height:1.6">${p}</p>`).join("");
   const button = cta
     ? `<p style="margin:24px 0"><a href="${escapeHtml(cta.url)}" style="background:#4f46e5;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block">${escapeHtml(cta.label)}</a></p>`
@@ -77,7 +79,7 @@ function layout(title: string, paragraphs: string[], cta?: { label: string; url:
 <div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:28px">
 <h1 style="font-size:20px;margin:0 0 16px">${escapeHtml(title)}</h1>${body}${button}
 </div>
-<p style="font-size:12px;color:#64748b;margin-top:24px">You're receiving this because you have an CrawlSite.si account.</p>
+<p style="font-size:12px;color:#64748b;margin-top:24px">You're receiving this because you have a CrawlSite.si account.${footer}</p>
 </div></body></html>`;
 }
 
@@ -138,6 +140,81 @@ export function auditReadyEmail(
         "Open your dashboard to review the AI-written fixes we prepared for you.",
       ],
       { label: "View report", url },
+    ),
+  };
+}
+
+const MAX_REPORT_ITEMS = 5;
+
+/** What changed since the last report. Losses and new problems are included: customers have to be able to trust it. */
+export function progressReportEmail(
+  to: string,
+  name: string,
+  domain: string,
+  websiteId: string,
+  report: ProgressReport,
+): EmailMessage {
+  const url = `${appUrl()}/dashboard/websites/${websiteId}?tab=progress`;
+  const fixed = report.fixed ?? [];
+  const regressed = report.regressed ?? [];
+  const count = (n: number, one: string, many: string) => (n ? `${n} ${n === 1 ? one : many}` : "");
+  const issueLine = (c: IssueChange) => `${c.title}${c.urls.length ? ` (${count(c.urls.length, "page", "pages")})` : ""}`;
+  const scoreLine = (s: ScoreChange) => {
+    const delta = s.before === null || s.after === null ? null : s.after - s.before;
+    const change = delta === null ? "" : delta === 0 ? " (no change)" : ` (${delta > 0 ? "+" : ""}${delta})`;
+    return `${s.label}: ${s.after}/100${change}`;
+  };
+
+  const sections = [
+    { heading: "Your scores", items: report.scores.filter((s) => s.after !== null).map(scoreLine) },
+    { heading: "AI answers you won", items: report.questionsWon.map((q) => q.question) },
+    { heading: "AI answers you lost", items: report.questionsLost.map((q) => q.question) },
+    {
+      heading: "You vs. your competitors",
+      // The customer's own row goes first so a long list never cuts it off.
+      items: [...report.standings].sort((a, b) => Number(a.domain !== null) - Number(b.domain !== null)).map((s) => `${s.domain ?? "You"}: cited in ${s.cited} of ${s.runs} AI answers`),
+    },
+    { heading: "Problems fixed", items: fixed.map(issueLine) },
+    { heading: "New problems", items: regressed.map(issueLine) },
+    { heading: "Do this next", items: report.nextAction ? [report.nextAction.title] : [] },
+  ]
+    .filter((s) => s.items.length > 0)
+    .map(({ heading, items }) => ({
+      heading,
+      items:
+        items.length > MAX_REPORT_ITEMS
+          ? [...items.slice(0, MAX_REPORT_ITEMS), `and ${items.length - MAX_REPORT_ITEMS} more`]
+          : items,
+    }));
+
+  const highlights = [
+    count(report.questionsWon.length, "AI answer won", "AI answers won"),
+    count(report.questionsLost.length, "AI answer lost", "AI answers lost"),
+    count(countChanges(fixed), "fix confirmed", "fixes confirmed"),
+    count(countChanges(regressed), "new problem", "new problems"),
+  ].filter(Boolean);
+  const intro = `Here's what changed on ${domain} since ${report.since ? formatDate(report.since) : "your last report"}.`;
+
+  return {
+    to,
+    subject: `${domain}: ${highlights.length ? highlights.join(", ") : "your progress report"}`,
+    text: [
+      `Hi ${name},`,
+      intro,
+      ...sections.map((s) => `${s.heading}\n${s.items.map((i) => `- ${i}`).join("\n")}`),
+      `See the full report, or turn these emails off: ${url}`,
+    ].join("\n\n"),
+    html: layout(
+      `Progress report for ${domain}`,
+      [
+        `Hi ${escapeHtml(name)},`,
+        escapeHtml(intro),
+        ...sections.map(
+          (s) => `<strong>${escapeHtml(s.heading)}</strong><br>${s.items.map((i) => `&bull; ${escapeHtml(i)}`).join("<br>")}`,
+        ),
+      ],
+      { label: "See the full report", url },
+      ` <a href="${escapeHtml(url)}" style="color:#64748b">Turn off progress emails</a>`,
     ),
   };
 }

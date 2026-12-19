@@ -3,7 +3,7 @@ import { getDb } from "@/db";
 import { websites } from "@/db/schema";
 import { isSharedSeat } from "@/lib/billing";
 import { LIVE_SUBSCRIPTION_STATUSES } from "@/lib/constants";
-import { assertSameOrigin, HttpError, ok, requireApiUser, withApi } from "@/lib/server/api";
+import { assertSameOrigin, HttpError, ok, readJsonBody, requireApiUser, withApi } from "@/lib/server/api";
 import { getOwnedWebsite, websiteStatusPayload } from "@/lib/server/websites";
 
 export const GET = withApi(async (_req: Request, ctx: RouteContext<"/api/websites/[id]">) => {
@@ -11,6 +11,18 @@ export const GET = withApi(async (_req: Request, ctx: RouteContext<"/api/website
   const { id } = await ctx.params;
   const site = await getOwnedWebsite(user.id, id);
   return ok(await websiteStatusPayload(site));
+});
+
+/** Turns progress emails on or off. */
+export const PATCH = withApi(async (req: Request, ctx: RouteContext<"/api/websites/[id]">) => {
+  assertSameOrigin(req);
+  const user = await requireApiUser();
+  const { id } = await ctx.params;
+  const site = await getOwnedWebsite(user.id, id);
+  const { reportEmails } = await readJsonBody(req);
+  if (typeof reportEmails !== "boolean") throw new HttpError(400, "VALIDATION_ERROR", "reportEmails must be true or false.");
+  await getDb().update(websites).set({ reportEmails, updatedAt: new Date() }).where(eq(websites.id, site.id));
+  return ok({ reportEmails });
 });
 
 export const DELETE = withApi(async (req: Request, ctx: RouteContext<"/api/websites/[id]">) => {

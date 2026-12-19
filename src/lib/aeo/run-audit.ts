@@ -1,19 +1,27 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { audits, drafts, issues, pages, users, websites, type Website } from "@/db/schema";
 import { isAutomationStatus, type DraftField, type Severity } from "../constants";
-import { auditReadyEmail, sendEmailSafely } from "../email";
+import { auditReadyEmail, progressReportEmail, sendEmail, sendEmailSafely } from "../email";
 import { envInt } from "../env";
 import { PLANS, type Plan } from "../plans";
 import { AiAuthError, aiEnabled, draftAnswerContent, draftMetadata } from "./ai-drafts";
 import { aiProviderLabel } from "./ai-provider";
 import type { IssueInput } from "./analyze";
+import { ANSWER_ENGINE_BOTS, SEARCH_ENGINE_BOTS } from "./access";
+import { reviewContent } from "./ai-review";
 import { crawlSite, type CrawlResult } from "./crawl";
+import { writeGrowthPlan } from "./growth";
+import type { GrowthPlan } from "./growth-plan";
 import { AEO_CODES, issueInfo } from "./issues";
 import { measureSpeed } from "./pagespeed";
+import { isReportDue } from "./progress";
+import { buildProgressReport } from "./progress-report";
 import { overallScore, scorePage, scoreSite } from "./score";
+import { buildScoring, type AiReview, type CrawlerAccess } from "./scoring";
 import { geoScore, seoScore, type SeoIssueRow } from "./seo";
+import { trackingForPlan } from "./tracking";
 import { measureVisibility, type VisibilityReport } from "./visibility";
 import { buildFaqBlock, buildLlmsTxt, buildOrganizationJsonLd, buildRobotsTxtSuggestion, guessSiteName } from "./site-fixes";
 
@@ -62,9 +70,16 @@ async function runVisibility(website: Website, plan: Plan, crawl: CrawlResult, b
   };
   try {
     const previous = await previousVisibility(website.id);
+    const tracking = trackingForPlan(website, plan);
     return await measureVisibility(
       site,
-      { questionCount: plan.visibilityQuestions, runsPerQuestion: plan.visibilityRuns, previous },
+      {
+        questionCount: plan.visibilityQuestions,
+        runsPerQuestion: plan.visibilityRuns,
+        previous,
+        customQuestions: tracking.questions,
+        competitors: tracking.competitors,
+      },
       (message) => beat(crawl.pagesCrawled, message, true),
     );
   } catch (err) {
@@ -84,6 +99,83 @@ async function runVisibility(website: Website, plan: Plan, crawl: CrawlResult, b
       score: 0,
     };
   }
+}
+
+/**
+ * Claude's review of the site's key pages. When a new review fails, the last one is kept, so a
+ * temporary AI problem doesn't change the scores.
+ */
+async function runContentReview(auditId: string, website: Website, plan: Plan, crawl: CrawlResult): Promise<AiReview | null> {
+  const db = getDb();
+  const [last] = await db
+    .select({ scoring: audits.scoring })
+    .from(audits)
+    .where(and(eq(audits.websiteId, website.id), eq(audits.status, "completed"), sql`${audits.scoring}->'review' <> 'null'::jsonb`))
+    .orderBy(desc(audits.finishedAt))
+    .limit(1);
+  const previous = last?.scoring?.review ?? null;
+  try {
+    const urls = crawl.pages.slice(0, plan.aiReviewPages).map((p) => p.url);
+    if (!urls.length) return null;
+    const rows = await db
+      .select({ url: pages.url, title: pages.title, description: pages.description, schemaTypes: pages.schemaTypes, text: pages.textExcerpt })
+      .from(pages)
+      .where(and(eq(pages.auditId, auditId), inArray(pages.url, urls)))
+      .orderBy(pages.url);
+    return await reviewContent(
+      rows.map((r) => ({
+        url: r.url,
+        title: r.title ?? "",
+        description: r.description ?? "",
+        schemaTypes: r.schemaTypes ?? "",
+        text: r.text ?? "",
+      })),
+      previous,
+    );
+  } catch (err) {
+    console.error(`[audit ${auditId}] AI content review failed`, err);
+    return previous;
+  }
+}
+
+/** Competitors, marketing platforms and content ideas. Keeps the last plan when a new one fails. */
+async function runGrowthPlan(auditId: string, website: Website, plan: Plan, crawl: CrawlResult, visibility: VisibilityReport): Promise<GrowthPlan | null> {
+  const [last] = await getDb()
+    .select({ growth: audits.growth })
+    .from(audits)
+    .where(and(eq(audits.websiteId, website.id), eq(audits.status, "completed"), sql`${audits.growth} is not null`))
+    .orderBy(desc(audits.finishedAt))
+    .limit(1);
+  const previous = last?.growth ?? null;
+  try {
+    return await writeGrowthPlan(
+      {
+        domain: website.domain.replace(/^www\./, ""),
+        report: visibility,
+        namedCompetitors: trackingForPlan(website, plan).competitors,
+        homepageText: crawl.homepage?.textExcerpt ?? "",
+        pages: crawl.pages,
+      },
+      previous,
+    );
+  } catch (err) {
+    console.error(`[audit ${auditId}] growth plan failed`, err);
+    return previous;
+  }
+}
+
+/** Which crawlers are kept out, by robots.txt or by a firewall. */
+function crawlerAccess(crawl: CrawlResult): CrawlerAccess {
+  const robots = crawl.robots;
+  const tested = crawl.botAccess ?? [];
+  return {
+    aiBlocked: Math.max(
+      (robots?.blockedAnswerBots.length ?? 0) / ANSWER_ENGINE_BOTS.length,
+      tested.length ? tested.filter((r) => !r.ok).length / tested.length : 0,
+    ),
+    searchBlocked: (robots?.blockedSearchBots.length ?? 0) / SEARCH_ENGINE_BOTS.length,
+    homepageNoindex: crawl.homepage?.noindex ?? false,
+  };
 }
 
 function clip(value: string | null | undefined, max: number): string | null {
@@ -252,7 +344,7 @@ async function executeAudit(auditId: string, website: Website): Promise<void> {
     return;
   }
 
-  const score = overallScore(pageScores, scoreSite(scoredSiteIssues));
+  const aeoChecks = overallScore(pageScores, scoreSite(scoredSiteIssues));
   for (const i of crawl.siteIssues) {
     allIssues.push({ url: i.url, code: i.code, severity: i.severity });
     if (!blockerDetails.has(i.code)) blockerDetails.set(i.code, i.detail);
@@ -260,21 +352,29 @@ async function executeAudit(auditId: string, website: Website): Promise<void> {
   const blockers = describeBlockers(allIssues, blockerDetails);
 
   // Core Web Vitals and real AI visibility both call outside services, so they run side by side.
-  await beat(crawl.pagesCrawled, "Measuring Core Web Vitals and asking AI search about you", true);
+  await beat(crawl.pagesCrawled, "Measuring Core Web Vitals, reviewing your content and asking AI search about you", true);
   const speedUrls = crawl.pages.slice(0, Math.max(0, plan.speedChecks)).map((p) => p.url);
-  const [speed, visibility] = await Promise.all([
+  const [speed, visibility, review] = await Promise.all([
     measureSpeed(speedUrls).catch((err: unknown) => {
       console.warn(`[audit ${auditId}] PageSpeed check failed:`, (err as Error).message);
       return { results: [], issues: [] as IssueInput[] };
     }),
     runVisibility(website, plan, crawl, blockers, beat),
+    runContentReview(auditId, website, plan, crawl),
   ]);
   if (speed.issues.length) {
     await db.insert(issues).values(speed.issues.map((i) => toIssueRow(auditId, i)));
     for (const i of speed.issues) allIssues.push({ url: i.url, code: i.code, severity: i.severity });
   }
-  const seo = seoScore(pageUrls, allIssues);
-  const geo = geoScore(pageUrls, allIssues);
+  const scoring = buildScoring(
+    { aeo: aeoChecks, seo: seoScore(pageUrls, allIssues), geo: geoScore(pageUrls, allIssues) },
+    review,
+    crawlerAccess(crawl),
+  );
+  const score = scoring.pillars.aeo.final;
+
+  await beat(crawl.pagesCrawled, "Finding your competitors and best marketing platforms", true);
+  const growth = await runGrowthPlan(auditId, website, plan, crawl, visibility);
 
   await beat(crawl.pagesCrawled, "Writing your fixes", true);
   const customerQuestions = visibility.status === "completed" ? visibility.questions.map((q) => q.question) : [];
@@ -298,8 +398,10 @@ async function executeAudit(auditId: string, website: Website): Promise<void> {
         issuesLow: counts.low,
         draftsCreated,
         score,
-        seoScore: seo,
-        geoScore: geo,
+        seoScore: scoring.pillars.seo.final,
+        geoScore: scoring.pillars.geo.final,
+        scoring,
+        growth,
         visibility,
         visibilityScore: visibility.status === "completed" ? visibility.score : null,
       })
@@ -326,7 +428,44 @@ async function executeAudit(auditId: string, website: Website): Promise<void> {
         auditReadyEmail(owner.email, owner.name, website.domain, website.id, score, crawl.pagesCrawled, issueCount),
       );
     }
+    // The first audit is the baseline the first progress report compares against.
+    await db
+      .update(websites)
+      .set({ lastReportAt: finishedAt, lastReportAuditId: auditId })
+      .where(eq(websites.id, website.id));
+  } else if (completed) {
+    await sendProgressReport(auditId, website.id, finishedAt).catch((err) =>
+      // Not recorded as sent, so the next audit tries again.
+      console.error(`[audit ${auditId}] progress report email failed`, err),
+    );
   }
+}
+
+/** Emails the owner what changed since their last report, about once a week on plans that include it. */
+async function sendProgressReport(auditId: string, websiteId: string, now: Date): Promise<void> {
+  const db = getDb();
+  // Re-read: the owner may have changed plan or turned emails off during the audit.
+  const [row] = await db
+    .select({ site: websites, email: users.email, name: users.name })
+    .from(websites)
+    .innerJoin(users, eq(users.id, websites.userId))
+    .where(eq(websites.id, websiteId));
+  if (!row || !row.site.reportEmails || !PLANS[row.site.plan]?.progressEmails || !isReportDue(row.site.lastReportAt, now)) return;
+
+  const completedAudit = and(eq(audits.websiteId, websiteId), eq(audits.status, "completed"));
+  const [current] = await db.select().from(audits).where(and(completedAudit, eq(audits.id, auditId)));
+  // Websites from before progress reports existed have no recorded baseline, so use their previous audit.
+  const [baseline] = await db
+    .select()
+    .from(audits)
+    .where(and(completedAudit, row.site.lastReportAuditId ? eq(audits.id, row.site.lastReportAuditId) : ne(audits.id, auditId)))
+    .orderBy(desc(audits.finishedAt))
+    .limit(1);
+  if (!current || !baseline) return;
+
+  const report = await buildProgressReport(baseline, current);
+  await sendEmail(progressReportEmail(row.email, row.name, row.site.domain, websiteId, report));
+  await db.update(websites).set({ lastReportAt: now, lastReportAuditId: auditId }).where(eq(websites.id, websiteId));
 }
 
 function toIssueRow(auditId: string, issue: IssueInput) {

@@ -13,6 +13,7 @@ import {
   visibilityEngines,
   type AiProvider,
 } from "./ai-provider";
+import { sameQuestions } from "./progress";
 
 /*
  * Real-world visibility: instead of inspecting HTML, ask an AI assistant (with live web search)
@@ -43,6 +44,8 @@ export interface QuestionResult {
   citedRuns?: number;
   /** Runs whose answer named the brand, linked or not. */
   mentionedRuns?: number;
+  /** Runs whose answer cited each tracked competitor, by domain. */
+  competitorRuns?: Record<string, number>;
   /** Results per AI search engine. */
   engines?: EngineResult[];
 }
@@ -84,6 +87,10 @@ export interface VisibilityReport {
   offsiteMentions?: CitedSource[];
   /** When this set of tracked questions was first used, so trends compare like with like. */
   trackedSince?: string;
+  /** The customer chose the questions. */
+  customQuestions?: boolean;
+  /** Competitor domains compared in this audit. */
+  competitors?: string[];
 }
 
 export interface SiteContext {
@@ -105,7 +112,7 @@ const MAX_PAUSE_RESUMES = 3;
 const QUESTION_CONCURRENCY = 3;
 
 /** A provider-neutral request. */
-interface AskParams {
+export interface AskParams {
   system?: string;
   user: string;
   maxTokens: number;
@@ -119,13 +126,13 @@ interface AskParams {
 }
 
 /** A provider-neutral answer: the text plus the web sources the model read and cited. */
-interface AskResult {
+export interface AskResult {
   text: string;
   results: CitedSource[];
   cited: CitedSource[];
 }
 
-async function ask(params: AskParams): Promise<AskResult> {
+export async function ask(params: AskParams): Promise<AskResult> {
   try {
     const engine = params.engine ?? aiProvider() ?? "anthropic";
     return engine === "openai" ? await askOpenAi(params) : await askAnthropic(params);
@@ -359,10 +366,12 @@ async function askQuestion(
   brand: string,
   engines: AiProvider[],
   runs: number,
+  competitors: string[],
 ): Promise<QuestionResult> {
   const engineResults: EngineResult[] = [];
   const allCited: CitedSource[] = [];
   const allResults: CitedSource[] = [];
+  const competitorRuns = Object.fromEntries(competitors.map((c) => [c, 0]));
   let answer = "";
   let answerCites = false;
   let lastError = "";
@@ -375,6 +384,7 @@ async function askQuestion(
         er.runs++;
         const cites = run.cited.some((s) => isSite(s.url, domain));
         if (cites) er.citedRuns++;
+        for (const c of competitors) if (run.cited.some((s) => isSite(s.url, c))) competitorRuns[c]++;
         if (cites || mentionsBrand(run.text, brand)) er.mentionedRuns++;
         if (run.results.some((s) => isSite(s.url, domain))) er.inResults = true;
         allCited.push(...run.cited);
@@ -406,6 +416,7 @@ async function askQuestion(
     runs: total,
     citedRuns,
     mentionedRuns: engineResults.reduce((n, e) => n + e.mentionedRuns, 0),
+    ...(competitors.length ? { competitorRuns } : {}),
     engines: engineResults,
   };
 }
@@ -429,13 +440,14 @@ async function buildActionPlan(
   site: SiteContext,
   report: Pick<
     VisibilityReport,
-    "brand" | "offering" | "aiKnowsBrand" | "brandSearchFindsSite" | "brandSearchResults" | "questions" | "offsiteMentions"
+    "brand" | "offering" | "aiKnowsBrand" | "brandSearchFindsSite" | "brandSearchResults" | "questions" | "offsiteMentions" | "competitors"
   >,
 ): Promise<VisibilityAction[]> {
   const evidence = {
     site: site.origin,
     technical_blockers_found_by_audit: site.blockers ?? [],
     third_party_sites_mentioning_brand: (report.offsiteMentions ?? []).map((s) => s.url),
+    competitors_named_by_customer: report.competitors ?? [],
     brand: report.brand,
     offering: report.offering,
     ai_knows_brand_without_search: report.aiKnowsBrand,
@@ -450,6 +462,7 @@ async function buildActionPlan(
         times_cited: q.citedRuns ?? (q.cited ? 1 : 0),
         times_brand_named: q.mentionedRuns ?? (q.cited ? 1 : 0),
         site_in_search_results: q.inResults,
+        times_competitors_cited: q.competitorRuns ?? {},
         sources_cited_instead: q.citedInstead.map((s) => ({ url: s.url, title: s.title })),
       })),
     existing_pages: site.pages.slice(0, 60).map((p) => ({ url: p.url, title: p.title })),
@@ -491,6 +504,7 @@ Write 4 to 8 actions that will actually increase the site's rankings and AI cita
 - For questions where competitors' pages or listicles were cited: say exactly which page to create or rewrite on this site to compete (a proposed URL path and H1, what it must cover that the cited sources cover, which facts, prices, comparisons or FAQs to include).
 - When third-party sites (directories, review platforms, marketplaces, "best of" articles, forums such as Reddit, Wikipedia) were cited, recommend getting listed, reviewed or mentioned on those exact sites, and how.
 - Compare third_party_sites_mentioning_brand with the third-party sites cited for customer questions, and recommend getting onto the cited platforms where the brand isn't mentioned yet.
+- When competitors_named_by_customer were cited more often than the site for a question, name the competitor and say what it takes to overtake it there.
 - If the AI doesn't know the brand, include brand-building actions that create consistent third-party mentions (profiles, directories, press, partners, reviews) using the same name, description and URL.
 - priority 1 = do this week, biggest impact; 3 = later.
 - steps: 2 to 5 concrete, checkable steps each. why: one or two sentences citing the evidence.
@@ -556,16 +570,33 @@ export interface VisibilityOptions {
   runsPerQuestion: number;
   /** The last completed report. Its questions are reused so scores stay comparable over time. */
   previous?: VisibilityReport | null;
+  /** Questions the customer chose, asked exactly as written. Null: the AI picks them. */
+  customQuestions?: string[] | null;
+  /** Competitor domains to compare with. */
+  competitors?: string[];
 }
 
-/** Picks this audit's questions: the tracked set from earlier audits, topped up with new ones if the plan allows more. */
+/** Picks this audit's questions: the customer's own, or the tracked set from earlier audits, topped up with new ones if the plan allows more. */
 async function chooseQuestions(
   site: SiteContext,
   count: number,
   previous: VisibilityReport | null | undefined,
+  custom: string[] | null | undefined,
 ): Promise<{ brand: string; offering: string; questions: string[]; trackedSince: string }> {
   const prior = previous?.status === "completed" ? previous : null;
-  const tracked = prior ? prior.questions.map((q) => q.question).filter(Boolean) : [];
+  if (custom?.length) {
+    // Brand and offering don't depend on the questions, so a known site isn't analyzed again.
+    const { brand, offering } = prior ?? (await understandSite(site, 1));
+    const same = prior !== null && sameQuestions(prior.questions, custom.map((question) => ({ question })));
+    return {
+      brand,
+      offering,
+      questions: custom,
+      trackedSince: (same && (prior.trackedSince ?? prior.checkedAt)) || new Date().toISOString(),
+    };
+  }
+  // Questions the customer chose and then cleared aren't kept: they asked for AI-picked ones.
+  const tracked = prior && !prior.customQuestions ? prior.questions.map((q) => q.question).filter(Boolean) : [];
   if (prior && tracked.length >= count) {
     // The same questions every audit, like rank tracking: a change in the score means a real change.
     return {
@@ -596,9 +627,15 @@ export async function measureVisibility(
   const domain = bareDomain(site.origin);
   const engines = visibilityEngines();
   const runs = Math.max(1, options.runsPerQuestion);
+  const competitors = options.competitors ?? [];
   try {
     await onProgress("Working out what your customers ask AI");
-    const { brand, offering, questions, trackedSince } = await chooseQuestions(site, options.questionCount, options.previous);
+    const { brand, offering, questions, trackedSince } = await chooseQuestions(
+      site,
+      options.questionCount,
+      options.previous,
+      options.customQuestions,
+    );
 
     await onProgress("Checking whether AI knows your brand and where it's mentioned");
     const [knowledge, brandSearch, offsiteMentions] = await Promise.all([
@@ -615,7 +652,7 @@ export async function measureVisibility(
     await onProgress(`Asking AI search ${questions.length} customer questions (${answers} answers)`);
     let done = 0;
     const results = await mapLimit(questions, QUESTION_CONCURRENCY, async (q) => {
-      const result = await askQuestion(q, domain, brand, engines, runs);
+      const result = await askQuestion(q, domain, brand, engines, runs, competitors);
       await onProgress(`Asked AI search ${++done} of ${questions.length} customer questions`);
       return result;
     });
@@ -630,6 +667,7 @@ export async function measureVisibility(
       brandSearchResults: brandSearch.results,
       questions: results,
       offsiteMentions,
+      ...(competitors.length ? { competitors } : {}),
     };
     await onProgress("Writing your visibility action plan");
     const actions = await buildActionPlan(site, partial);
@@ -641,6 +679,7 @@ export async function measureVisibility(
       score: visibilityScore(partial),
       engines,
       trackedSince,
+      ...(options.customQuestions?.length ? { customQuestions: true } : {}),
     };
   } catch (err) {
     if (err instanceof AiAuthError) throw err;

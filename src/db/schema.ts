@@ -12,6 +12,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 // Relative imports only: drizzle-kit loads this file without tsconfig path aliases.
+import type { GrowthPlan } from "../lib/aeo/growth-plan";
+import type { Scoring } from "../lib/aeo/scoring";
 import type { VisibilityReport } from "../lib/aeo/visibility";
 import type {
   AuditStatus,
@@ -125,6 +127,15 @@ export const websites = pgTable(
     lastAuditAt: tstz("last_audit_at"),
     nextAuditAt: tstz("next_audit_at"),
     activatedAt: tstz("activated_at"),
+    /** Customer-chosen questions to ask AI search. Null: the AI picks them. */
+    trackedQuestions: jsonb("tracked_questions").$type<string[]>(),
+    /** Competitor domains to compare citations with. */
+    competitors: jsonb("competitors").$type<string[]>().notNull().default([]),
+    /** Whether the owner gets progress emails for this website. */
+    reportEmails: boolean("report_emails").notNull().default(true),
+    /** When the last report was emailed, and the audit it covered: the next report's baseline. */
+    lastReportAt: tstz("last_report_at"),
+    lastReportAuditId: uuid("last_report_audit_id"),
     createdAt: tstz("created_at").notNull().defaultNow(),
     updatedAt: tstz("updated_at").notNull().defaultNow(),
   },
@@ -216,6 +227,10 @@ export const audits = pgTable(
     seoScore: integer("seo_score"),
     /** Generative engine score (GEO tab). Null for audits from before it existed. */
     geoScore: integer("geo_score"),
+    /** How the three scores were reached, with the AI review. Null for audits from before it existed. */
+    scoring: jsonb("scoring").$type<Scoring>(),
+    /** Competitors, marketing platforms and content ideas. Null when none has been written yet. */
+    growth: jsonb("growth").$type<GrowthPlan>(),
     /** Real AI/search visibility, measured by asking AI search customer questions. */
     visibilityScore: integer("visibility_score"),
     visibility: jsonb("visibility").$type<VisibilityReport>(),

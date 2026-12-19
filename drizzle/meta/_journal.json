@@ -57,6 +57,34 @@
       "when": 1795797460530,
       "tag": "0007_shared_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797657863403,
+      "tag": "0008_progress_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797659339082,
+      "tag": "0009_question_tracking",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797660153041,
+      "tag": "0010_ai_scoring",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797660669029,
+      "tag": "0011_growth_plan",
+      "breakpoints": true
     }
   ]
 }

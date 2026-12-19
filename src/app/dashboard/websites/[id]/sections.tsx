@@ -18,12 +18,16 @@ import {
   SEO_CODES,
   SEVERITY_RANK,
 } from "@/lib/aeo/issues";
+import { sameScoring } from "@/lib/aeo/scoring";
 import { aeoScore, geoScore, seoScore, type SeoIssueRow } from "@/lib/aeo/seo";
+import { sameQuestions } from "@/lib/aeo/progress";
 import { ENGINE_LABEL } from "@/lib/aeo/ai-provider";
 import { questionCredit, type CitedSource, type QuestionResult, type VisibilityAction, type VisibilityReport } from "@/lib/aeo/visibility";
 import type { ReactNode } from "react";
 import type { DraftField, Severity } from "@/lib/constants";
 import { formatDate, formatDateTime, formatDuration } from "@/lib/format";
+import { reviewerName, ScoreBreakdown } from "./score-breakdown";
+import { CompetitorStandings } from "./tracking-tab";
 
 export function StatusBanner({ site, checkoutCancelled }: { site: Website; checkoutCancelled: boolean }) {
   switch (site.status) {
@@ -424,10 +428,14 @@ export async function ChecksTab({ kind, audit, websiteId }: { kind: ChecksKind; 
     loadFixes(websiteId),
   ]);
 
-  const score = config.compute(
-    pageRows.map((p) => p.url),
-    issueRows,
-  );
+  const breakdown = audit.scoring?.pillars[kind] ?? null;
+  // Audits from before the AI review existed are scored from their checks.
+  const score =
+    breakdown?.final ??
+    config.compute(
+      pageRows.map((p) => p.url),
+      issueRows,
+    );
 
   const groups = new Map<string, IssueGroup>();
   for (const row of issueRows) {
@@ -461,6 +469,14 @@ export async function ChecksTab({ kind, audit, websiteId }: { kind: ChecksKind; 
           </p>
         </div>
       </Card>
+
+      {breakdown ? (
+        <ScoreBreakdown pillar={kind} score={breakdown} review={audit.scoring?.review ?? null} />
+      ) : (
+        <Notice tone="gray" title="This score doesn't include the AI content review yet">
+          Run a new audit to have AI read your key pages and grade their content as part of this score.
+        </Notice>
+      )}
 
       {audit.seoScore === null && (
         <Notice tone="amber" title="This audit ran before the latest checks were added">
@@ -662,7 +678,7 @@ function QuestionTrend({ q, before }: { q: QuestionResult; before?: QuestionResu
 }
 
 /** Real-world visibility: what AI search actually says when customers ask, and what to do about it. */
-export function VisibilityTab({ audit, previous }: { audit: Audit; previous?: Audit }) {
+export function VisibilityTab({ audit, previous, canCompare }: { audit: Audit; previous?: Audit; canCompare: boolean }) {
   const v = audit.visibility;
   if (!v) {
     return (
@@ -725,7 +741,7 @@ export function VisibilityTab({ audit, previous }: { audit: Audit; previous?: Au
             We asked {engineList(v)} {answered.length} questions your customers ask
             {totalRuns > answered.length ? `, ${totalRuns} times in total, because AI answers change from run to run` : ""}.
             We also searched for your brand name and checked whether AI already knows {v.brand}. This measures whether
-            you&apos;re actually found. The AEO, SEO and GEO scores only check that your site is technically ready to be found.
+            you&apos;re actually found. The AEO, SEO and GEO scores show how ready your site and content are to be found.
           </p>
           <p className="text-sm text-ink-500">
             Cited in {citedRuns} of {totalRuns} answers · named in {mentionedRuns} · brand search{" "}
@@ -813,6 +829,8 @@ export function VisibilityTab({ audit, previous }: { audit: Audit; previous?: Au
           </ol>
         </section>
       )}
+
+      {canCompare && <CompetitorStandings report={v} previous={prior} websiteId={audit.websiteId} />}
 
       {topCompetitors.length > 0 && (
         <section className="space-y-3">
@@ -963,7 +981,9 @@ export async function ScoreCards({ audit, previous, websiteId }: { audit: Audit;
   const priorHasAllChecks = previous?.seoScore !== null && previous?.seoScore !== undefined;
 
   const v = audit.visibility?.status === "completed" ? audit.visibility : null;
-  const visibilityDelta = v && previous?.visibilityScore != null ? v.score - previous.visibilityScore : null;
+  const priorVisibility = previous?.visibility?.status === "completed" ? previous.visibility : null;
+  const visibilityDelta =
+    v && priorVisibility && sameQuestions(priorVisibility.questions, v.questions) ? v.score - priorVisibility.score : null;
   const answered = v ? v.questions.filter((q) => !q.error) : [];
 
   return (
@@ -998,9 +1018,12 @@ export async function ScoreCards({ audit, previous, websiteId }: { audit: Audit;
       {SCORE_KINDS.map((kind) => {
         const config = CHECKS[kind];
         const rows = current.issues.filter((r) => config.codes.has(r.code) && !INFORMATIONAL_CODES.has(r.code));
-        const score = config.compute(current.pageUrls, rows);
-        const comparable = prior && (kind === "aeo" || priorHasAllChecks);
-        const delta = comparable ? score - config.compute(prior.pageUrls, prior.issues) : null;
+        const saved = audit.scoring?.pillars[kind];
+        const score = saved?.final ?? config.compute(current.pageUrls, rows);
+        const comparable = prior && (kind === "aeo" || priorHasAllChecks) && sameScoring(previous?.scoring, audit.scoring);
+        const delta = comparable
+          ? score - (previous?.scoring?.pillars[kind].final ?? config.compute(prior.pageUrls, prior.issues))
+          : null;
         const high = rows.filter((r) => r.severity === "high").length;
         return (
           <Link
@@ -1013,7 +1036,7 @@ export async function ScoreCards({ audit, previous, websiteId }: { audit: Audit;
               <ScoreRing score={score} size={72} />
               <div className="min-w-0">
                 <p className="text-sm font-medium text-ink-700">
-                  {config.title} <span className="font-normal text-ink-500">· technical</span>
+                  {config.title} <span className="font-normal text-ink-500">· {audit.scoring?.review ? `checks + ${reviewerName(audit.scoring.review)}` : "checks"}</span>
                 </p>
                 {delta !== null ? (
                   <p className="text-sm font-semibold" style={{ color: delta >= 0 ? scoreColor(100) : scoreColor(0) }}>
