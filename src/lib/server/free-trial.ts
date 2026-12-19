@@ -1,7 +1,7 @@
 import "server-only";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { type DbOrTx } from "@/db";
-import { users } from "@/db/schema";
+import { users, websites } from "@/db/schema";
 import { HttpError } from "./api";
 
 /** API error code returned when a user tries to claim a second free trial. */
@@ -27,6 +27,33 @@ export async function claimFreeTrial(db: DbOrTx, userId: string): Promise<boolea
     .where(and(eq(users.id, userId), eq(users.freeTrialUsed, false)))
     .returning({ id: users.id });
   return row !== undefined;
+}
+
+/**
+ * Finds the user's Free website whose checkout was never completed. Their trial is
+ * claimed but unused, so they may finish it or start over with another address.
+ */
+export async function findUnstartedFreeWebsite(db: DbOrTx, userId: string): Promise<{ id: string; url: string } | undefined> {
+  const [site] = await db
+    .select({ id: websites.id, url: websites.url })
+    .from(websites)
+    .where(
+      and(
+        eq(websites.userId, userId),
+        eq(websites.plan, "free"),
+        inArray(websites.status, ["pending_payment", "payment_failed"]),
+        isNull(websites.activatedAt),
+        isNull(websites.lastAuditAt),
+      ),
+    )
+    .limit(1);
+  return site;
+}
+
+/** Gives the trial back when a Free website is dropped before its checkout was completed. */
+export async function releaseUnstartedFreeTrial(db: DbOrTx, userId: string, websiteId: string): Promise<void> {
+  if ((await findUnstartedFreeWebsite(db, userId))?.id !== websiteId) return;
+  await db.update(users).set({ freeTrialUsed: false, updatedAt: new Date() }).where(eq(users.id, userId));
 }
 
 /** Reads the user's free-trial flag without writing. */

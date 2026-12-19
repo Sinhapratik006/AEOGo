@@ -1,8 +1,9 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { websites } from "@/db/schema";
-import { joinSharedSubscription } from "@/lib/billing";
-import { CHECKOUT_ALLOWED_STATUSES, isFreeWebsite } from "@/lib/constants";
+import { cancelFreeSubscription, joinSharedSubscription } from "@/lib/billing";
+import { CHECKOUT_ALLOWED_STATUSES } from "@/lib/constants";
+import { isFreeWebsite, productIdForPlan } from "@/lib/dodo";
 import { automationStartedEmail, sendEmailSafely } from "@/lib/email";
 import { isPlanId } from "@/lib/plans";
 import { rateLimit } from "@/lib/rate-limit";
@@ -16,6 +17,7 @@ import {
   withApi,
 } from "@/lib/server/api";
 import { createCheckoutForWebsite } from "@/lib/server/checkout";
+import { releaseUnstartedFreeTrial } from "@/lib/server/free-trial";
 import { getOwnedWebsite } from "@/lib/server/websites";
 
 /**
@@ -34,16 +36,18 @@ export const POST = withApi(async (req: Request, ctx: RouteContext<"/api/website
 
   const body = await readJsonBody(req);
   const plan = isPlanId(body.plan) ? body.plan : site.plan;
-  // Free has nothing to pay for, so it never goes through checkout.
-  if (plan === "free") throw new HttpError(400, "VALIDATION_ERROR", "Choose a paid plan.", { field: "plan" });
+  // Only a website that already claimed the free trial can finish Free's checkout.
+  if (plan === "free" && (upgrading || site.plan !== "free" || !productIdForPlan("free"))) throw new HttpError(400, "VALIDATION_ERROR", "Choose a paid plan.", { field: "plan" });
   const limit = await rateLimit(`checkout:user:${user.id}`, 20, 60 * 60);
   if (!limit.ok) throw tooManyRequests(limit.retryAfterSeconds);
 
   // A Free website stays on Free until the payment arrives: the plan unlocks paid features.
   if (!upgrading && plan !== site.plan) {
+    await releaseUnstartedFreeTrial(getDb(), user.id, site.id);
     await getDb().update(websites).set({ plan, updatedAt: new Date() }).where(eq(websites.id, site.id));
   }
   if (await getDb().transaction((tx) => joinSharedSubscription(tx, site.id, plan))) {
+    if (upgrading && site.subscriptionId) await cancelFreeSubscription(site.subscriptionId);
     await sendEmailSafely(automationStartedEmail(user.email, user.name, site.domain, site.id));
     return ok({ websiteId: site.id, joinedSubscription: true });
   }

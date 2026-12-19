@@ -1,5 +1,6 @@
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { neonSocket } from "./neon-dns";
 import * as schema from "./schema";
 
 export type Database = NodePgDatabase<typeof schema>;
@@ -39,6 +40,7 @@ export function getPool(): Pool {
 
     const pool = new Pool({
       connectionString,
+      ...(/\.neon\.tech[:/]/.test(connectionString) && { stream: neonSocket }),
       max: Number(process.env.DATABASE_POOL_MAX ?? 10),
       // Hosted poolers (e.g. Neon) drop idle connections server-side; keep ours short-lived
       // and send TCP keepalives so we don't hand out a socket that's already been closed.

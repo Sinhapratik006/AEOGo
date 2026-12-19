@@ -1,8 +1,9 @@
 import { notifyAfterSync, syncWebsiteFromCheckout } from "@/lib/billing";
-import { CHECKOUT_ALLOWED_STATUSES, isFreeWebsite } from "@/lib/constants";
+import { CHECKOUT_ALLOWED_STATUSES } from "@/lib/constants";
+import { isFreeWebsite } from "@/lib/dodo";
 import { ConfigError } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
-import { assertSameOrigin, ok, requireApiUser, withApi } from "@/lib/server/api";
+import { assertSameOrigin, ok, readJsonBody, requireApiUser, withApi } from "@/lib/server/api";
 import { getOwnedWebsite, websiteStatusPayload } from "@/lib/server/websites";
 
 /**
@@ -19,7 +20,11 @@ export const POST = withApi(async (req: Request, ctx: RouteContext<"/api/website
     const limit = await rateLimit(`sync:${site.id}`, 30, 60);
     if (limit.ok) {
       try {
-        const result = await syncWebsiteFromCheckout(site.id);
+        const { subscriptionId } = await readJsonBody(req);
+        const result = await syncWebsiteFromCheckout(
+          site.id,
+          typeof subscriptionId === "string" && /^\w{1,64}$/.test(subscriptionId) ? subscriptionId : undefined,
+        );
         await notifyAfterSync(result);
       } catch (err) {
         if (err instanceof ConfigError) throw err;

@@ -2,9 +2,9 @@ import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { websites } from "@/db/schema";
 import { enqueueAudit } from "@/lib/audits";
-import { joinSharedSubscription } from "@/lib/billing";
-import { isFreeWebsite, LIVE_SUBSCRIPTION_STATUSES } from "@/lib/constants";
-import { productIdForPlan } from "@/lib/dodo";
+import { cancelFreeSubscription, joinSharedSubscription } from "@/lib/billing";
+import { LIVE_SUBSCRIPTION_STATUSES } from "@/lib/constants";
+import { isFreeWebsite, productIdForPlan } from "@/lib/dodo";
 import { automationStartedEmail, sendEmailSafely } from "@/lib/email";
 import { ConfigError } from "@/lib/env";
 import { checkPublicHostname, safeFetch } from "@/lib/net/safe-fetch";
@@ -21,7 +21,7 @@ import {
   withApi,
 } from "@/lib/server/api";
 import { createCheckoutForWebsite } from "@/lib/server/checkout";
-import { claimFreeTrial, FREE_TRIAL_USED_CODE, FREE_TRIAL_USED_MESSAGE } from "@/lib/server/free-trial";
+import { claimFreeTrial, findUnstartedFreeWebsite, releaseUnstartedFreeTrial, FREE_TRIAL_USED_CODE, FREE_TRIAL_USED_MESSAGE } from "@/lib/server/free-trial";
 import { normalizeWebsiteUrl } from "@/lib/url";
 
 export const GET = withApi(async () => {
@@ -65,7 +65,9 @@ export const POST = withApi(async (req: Request) => {
   if (!normalized.ok) throw new HttpError(400, "VALIDATION_ERROR", normalized.error, { field: "url" });
 
   const isFree = plan === "free";
-  if (!isFree) {
+  // Free goes through Dodo's checkout when it has a product there.
+  const needsCheckout = !isFree || productIdForPlan("free") !== null;
+  if (needsCheckout) {
     if (!productIdForPlan(plan)) throw new ConfigError(`DODO_PRODUCT_ID_${plan.toUpperCase()} is not set`);
 
     const limit = await rateLimit(`checkout:user:${user.id}`, 20, 60 * 60);
@@ -100,25 +102,29 @@ export const POST = withApi(async (req: Request) => {
     // claim UPDATE only matches while free_trial_used is false), and if the
     // insert fails the transaction rolls the claim back, so a claim is never
     // burned without a website.
-    return db.transaction(async (tx) => {
+    const site = await db.transaction(async (tx) => {
       // Trial claim first: a user whose trial is already used gets the
       // user-facing FREE_TRIAL_USED error even while they still have a free
       // website; the subsequent free-website check rolls the claim back if it
       // throws, so an unused trial stays unused.
       if (!(await claimFreeTrial(tx, user.id))) {
-        throw new HttpError(409, FREE_TRIAL_USED_CODE, FREE_TRIAL_USED_MESSAGE);
+        // Claimed by a checkout that was never completed: start over with this address.
+        const unstarted = await findUnstartedFreeWebsite(tx, user.id);
+        if (!unstarted) throw new HttpError(409, FREE_TRIAL_USED_CODE, FREE_TRIAL_USED_MESSAGE);
+        if (unstarted.url !== normalized.url) await tx.delete(websites).where(eq(websites.id, unstarted.id));
       }
       const freeSites = await tx
-        .select({ plan: websites.plan })
+        .select({ plan: websites.plan, url: websites.url })
         .from(websites)
         .where(eq(websites.userId, user.id));
-      if (freeSites.some((s) => s.plan === "free")) {
+      if (freeSites.some((s) => s.plan === "free" && s.url !== normalized.url)) {
         throw new HttpError(
           409,
           "FREE_TIER_LIMIT",
           "The free plan is limited to one website. Upgrade to Starter to add more websites.",
         );
       }
+      const status = needsCheckout ? "pending_payment" : "active";
       const [existing] = await tx
         .select()
         .from(websites)
@@ -136,15 +142,15 @@ export const POST = withApi(async (req: Request) => {
           url: normalized.url,
           domain: normalized.domain,
           plan,
-          // Free sites activate immediately — no checkout, no Dodo subscription.
-          status: "active",
+          // Without a Dodo product, Free sites activate immediately.
+          status,
         })
         // The website may exist from a checkout that was never paid or a plan that ended: move it to Free.
         .onConflictDoUpdate({
           target: [websites.userId, websites.url],
           set: {
             plan,
-            status: "active",
+            status,
             subscriptionId: null,
             subscriptionStatus: null,
             productId: null,
@@ -154,10 +160,12 @@ export const POST = withApi(async (req: Request) => {
           },
         })
         .returning();
-      // Nothing else starts the first audit: there is no payment event for Free.
-      await enqueueAudit(tx, site.id, "initial");
-      return ok({ websiteId: site.id, status: site.status }, 201);
+      // Nothing else starts the first audit when there is no checkout.
+      if (!needsCheckout) await enqueueAudit(tx, site.id, "initial");
+      return site;
     });
+    if (!needsCheckout) return ok({ websiteId: site.id, status: site.status }, 201);
+    return ok({ websiteId: site.id, checkoutUrl: await createCheckoutForWebsite(user, site, "free") }, 201);
   }
 
   const [site] = await db
@@ -179,11 +187,13 @@ export const POST = withApi(async (req: Request) => {
   }
   // A Free website stays on Free until the payment arrives.
   if (!upgrading && site.plan !== plan) {
+    await releaseUnstartedFreeTrial(db, user.id, site.id);
     await db.update(websites).set({ plan, updatedAt: new Date() }).where(eq(websites.id, site.id));
   }
 
   // Growth and Pro cover several websites: use a free slot on a plan the customer already pays for.
   if (await db.transaction((tx) => joinSharedSubscription(tx, site.id, plan))) {
+    if (upgrading && site.subscriptionId) await cancelFreeSubscription(site.subscriptionId);
     await sendEmailSafely(automationStartedEmail(user.email, user.name, site.domain, site.id));
     return ok({ websiteId: site.id, status: "active", joinedSubscription: true }, 201);
   }

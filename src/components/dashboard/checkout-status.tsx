@@ -13,9 +13,9 @@ interface StatusResponse {
   website: { plan: PlanId; status: WebsiteStatus };
 }
 
-/** A website upgrading from Free is already running, so only a paid plan counts as activated. */
-function isActivated(site: StatusResponse["website"]): boolean {
-  return site.plan !== "free" && AUTOMATION_STATUSES.includes(site.status);
+/** A website upgrading from Free is already running, so then only a paid plan counts as activated. */
+function isActivated(site: StatusResponse["website"], boughtPlan: PlanId): boolean {
+  return (site.plan !== "free" || boughtPlan === "free") && AUTOMATION_STATUSES.includes(site.status);
 }
 
 const POLL_INTERVAL_MS = 3000;
@@ -26,12 +26,18 @@ export function CheckoutStatus({
   domain,
   initialPlan,
   initialStatus,
+  boughtPlan,
+  subscriptionId,
   paymentStatus,
 }: {
   websiteId: string;
   domain: string;
   initialPlan: PlanId;
   initialStatus: WebsiteStatus;
+  /** The plan of the latest checkout. */
+  boughtPlan: PlanId;
+  /** From Dodo's return URL; verified on the server. */
+  subscriptionId?: string;
   paymentStatus: string | null;
 }) {
   const router = useRouter();
@@ -39,8 +45,8 @@ export function CheckoutStatus({
   const [timedOut, setTimedOut] = useState(false);
   const startedAt = useRef<number | null>(null);
 
-  const active = isActivated(site);
-  const onFree = site.plan === "free";
+  const active = isActivated(site, boughtPlan);
+  const onFree = site.plan === "free" && AUTOMATION_STATUSES.includes(site.status);
   const failed = !active && (site.status === "payment_failed" || paymentStatus === "failed" || paymentStatus === "cancelled");
 
   useEffect(() => {
@@ -51,10 +57,10 @@ export function CheckoutStatus({
 
     async function poll() {
       try {
-        const data = await api<StatusResponse>(`/api/websites/${websiteId}/sync`, { body: {} });
+        const data = await api<StatusResponse>(`/api/websites/${websiteId}/sync`, { body: { subscriptionId } });
         if (cancelled) return;
         setSite(data.website);
-        if (isActivated(data.website)) return;
+        if (isActivated(data.website, boughtPlan)) return;
       } catch {
         // Keep polling; transient errors are expected while the payment settles.
       }
@@ -70,7 +76,7 @@ export function CheckoutStatus({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [websiteId, active, failed]);
+  }, [websiteId, boughtPlan, subscriptionId, active, failed]);
 
   useEffect(() => {
     if (!active) return;
@@ -104,14 +110,14 @@ export function CheckoutStatus({
 
   // Activation and the first audit are queued in the same database transaction.
   const steps = [
-    { label: "Payment received", done: true },
+    { label: boughtPlan === "free" ? "Checkout completed" : "Payment received", done: true },
     { label: "Subscription activated", done: active },
     { label: "First AEO audit started", done: active },
   ];
 
   return (
     <div className="text-center">
-      <h1 className="text-2xl font-bold text-ink-900">{active ? "You're all set!" : "Confirming your payment…"}</h1>
+      <h1 className="text-2xl font-bold text-ink-900">{active ? "You're all set!" : boughtPlan === "free" ? "Setting up your free plan…" : "Confirming your payment…"}</h1>
       <p className="mt-2 text-sm text-ink-600">
         {active
           ? `The AEO automation for ${domain} is running. Taking you to your dashboard…`

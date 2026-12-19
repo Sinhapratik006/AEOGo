@@ -12,11 +12,14 @@ export function AddWebsiteForm({
   initialPlan,
   initialUrl,
   freeTrialUsed,
+  freeCheckout,
 }: {
   initialPlan: PlanId;
   initialUrl: string;
   /** Whether the user's lifetime free trial has already been claimed (then the Free plan is disabled). */
   freeTrialUsed: boolean;
+  /** Whether the Free plan goes through Dodo's checkout. */
+  freeCheckout: boolean;
 }) {
   const [url, setUrl] = useState(initialUrl);
   // When the trial is used and the page was opened on the Free plan, start the
@@ -37,15 +40,13 @@ export function AddWebsiteForm({
       const res = await api<{ checkoutUrl?: string; websiteId?: string }>("/api/websites", {
         body: { url, plan, skipReachabilityCheck },
       });
-      // Free sites, and sites added to a free slot of an existing Growth/Pro plan,
+      // Free sites without a checkout, and sites added to a free slot of an existing Growth/Pro plan,
       // activate immediately — no checkout page to visit.
-      if (plan === "free" || !res.checkoutUrl) {
+      if (!res.checkoutUrl) {
         window.location.assign(res.websiteId ? `/dashboard/websites/${res.websiteId}` : "/dashboard");
         return;
       }
-      const checkoutUrl = res.checkoutUrl;
-      if (!checkoutUrl) throw new Error("The website was created, but no checkout URL was returned.");
-      window.location.assign(checkoutUrl);
+      window.location.assign(res.checkoutUrl);
     } catch (err) {
       setPending(false);
       if (err instanceof ApiError && err.code === "UNREACHABLE") {
@@ -186,7 +187,9 @@ export function AddWebsiteForm({
           </p>
           <p className="mt-1">
             {selected.priceMonthly === 0
-              ? "No payment required. Your website is added immediately and the AEO audit starts on its weekly schedule."
+              ? freeCheckout
+                ? "You'll confirm your free plan with Dodo Payments. The first AEO audit starts right after."
+                : "No payment required. Your website is added immediately and the AEO audit starts right away."
               : selected.maxWebsites > 1
                 ? `Covers ${selected.maxWebsites} websites. If your current ${selected.name} plan has a free slot, this website is added to it at no extra cost; otherwise you'll complete payment securely with Dodo Payments.`
                 : "You'll complete payment securely with Dodo Payments. The automation starts as soon as it's confirmed."}
@@ -194,7 +197,7 @@ export function AddWebsiteForm({
         </div>
         <button type="submit" disabled={pending} className={buttonClasses("primary", "lg")}>
           {pending && <Spinner />}
-          {selected.priceMonthly === 0 ? "Start free audit" : "Continue to checkout"}
+          {selected.priceMonthly === 0 && !freeCheckout ? "Start free audit" : "Continue to checkout"}
         </button>
       </div>
     </form>

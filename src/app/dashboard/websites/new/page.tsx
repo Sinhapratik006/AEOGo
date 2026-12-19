@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AddWebsiteForm } from "@/components/dashboard/add-website-form";
 import { Notice, PageHeader, Skeleton } from "@/components/ui";
-import { missingBillingConfig } from "@/lib/dodo";
+import { getDb } from "@/db";
+import { missingBillingConfig, productIdForPlan } from "@/lib/dodo";
 import { isPlanId } from "@/lib/plans";
 import { requireUser } from "@/lib/server/auth";
+import { findUnstartedFreeWebsite } from "@/lib/server/free-trial";
 
 export const metadata: Metadata = { title: "Add a website" };
 
@@ -27,6 +29,8 @@ async function NewWebsite({ searchParams }: Pick<PageProps<"/dashboard/websites/
   const params = await searchParams;
   const plan = isPlanId(params.plan) ? params.plan : "growth";
   const url = typeof params.url === "string" ? params.url.slice(0, 2048) : "";
+  // A Free checkout that was never completed can be started again.
+  const freeTrialUsed = user.freeTrialUsed && !(await findUnstartedFreeWebsite(getDb(), user.id));
   const missing = process.env.NODE_ENV !== "production" ? missingBillingConfig() : [];
 
   return (
@@ -36,7 +40,7 @@ async function NewWebsite({ searchParams }: Pick<PageProps<"/dashboard/websites/
           Set {missing.join(", ")} in .env.local. See README for how to create the Dodo Payments products and webhook.
         </Notice>
       )}
-      <AddWebsiteForm initialPlan={plan} initialUrl={url} freeTrialUsed={user.freeTrialUsed} />
+      <AddWebsiteForm initialPlan={plan} initialUrl={url} freeTrialUsed={freeTrialUsed} freeCheckout={productIdForPlan("free") !== null} />
     </div>
   );
 }

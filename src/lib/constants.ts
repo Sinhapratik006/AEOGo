@@ -48,18 +48,6 @@ export function isAutomationStatus(status: WebsiteStatus): boolean {
   return AUTOMATION_STATUSES.includes(status);
 }
 
-/**
- * A website running on the Free plan without a live subscription. It is "active"
- * but nothing was paid for it, so the customer can still check out to upgrade.
- */
-export function isFreeWebsite(site: { plan: PlanId; status: WebsiteStatus; subscriptionStatus: string | null }): boolean {
-  return (
-    site.plan === "free" &&
-    AUTOMATION_STATUSES.includes(site.status) &&
-    (site.subscriptionStatus === null || ["cancelled", "expired", "failed"].includes(site.subscriptionStatus))
-  );
-}
-
 /** Choices for how long a website takes to deploy after a push. */
 export const DEPLOY_MINUTES: readonly number[] = [2, 5, 10, 20, 30];
 

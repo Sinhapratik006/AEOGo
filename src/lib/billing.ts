@@ -2,8 +2,8 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne } from "drizzle
 import { getDb, type Transaction } from "@/db";
 import { audits, checkoutSessions, subscriptions, users, websites, type Website } from "@/db/schema";
 import { enqueueAudit } from "./audits";
-import { AUTOMATION_STATUSES, isFreeWebsite, isUuid, LIVE_SUBSCRIPTION_STATUSES, type PlanId, type WebsiteStatus } from "./constants";
-import { getDodo, planForProductId } from "./dodo";
+import { AUTOMATION_STATUSES, isUuid, LIVE_SUBSCRIPTION_STATUSES, type PlanId, type WebsiteStatus } from "./constants";
+import { getDodo, isFreeWebsite, planForProductId } from "./dodo";
 import { automationStartedEmail, paymentIssueEmail, sendEmailSafely } from "./email";
 import { isPlanId, PLANS } from "./plans";
 import { normalizeWebsiteUrl } from "./url";
@@ -35,6 +35,8 @@ export interface SyncResult {
   status: WebsiteStatus | null;
   /** True the first time automation is switched on for the website, or when it's upgraded from Free. */
   activatedNow: boolean;
+  /** The Free subscription an upgrade replaced. It still has to be cancelled at Dodo. */
+  replacedFreeSubscriptionId?: string;
 }
 
 const WEBSITE_STATUS_BY_SUBSCRIPTION_STATUS: Record<string, WebsiteStatus> = {
@@ -69,6 +71,8 @@ async function restoreRemovedWebsite(
   websiteId: string,
   sub: SubscriptionSnapshot,
 ): Promise<Website | undefined> {
+  // Nothing was paid for a Free website, so removing it is final.
+  if (planForProductId(sub.product_id) === "free") return undefined;
   const userId = sub.metadata?.user_id;
   const rawUrl = sub.metadata?.website_url ?? sub.metadata?.website_domain;
   if (!isUuid(userId) || typeof rawUrl !== "string") return undefined;
@@ -282,12 +286,20 @@ export async function syncSubscription(
 
     // A Free website keeps running on Free until an upgrade is actually paid, so
     // pending, failed or ended subscriptions are recorded but never applied to it.
+    // The Free subscription the website is running on does apply (e.g. when it's cancelled).
+    const runsOnThis =
+      website?.subscriptionId === sub.subscription_id && !ENDED_SUBSCRIPTION_STATUSES.has(website.subscriptionStatus ?? "");
     const keepsFree =
-      website !== undefined && isFreeWebsite(website) && !AUTOMATION_STATUSES.includes(websiteStatusFor(sub.status));
+      website !== undefined &&
+      isFreeWebsite(website) &&
+      !runsOnThis &&
+      !AUTOMATION_STATUSES.includes(websiteStatusFor(sub.status));
+    const isFreeSubscription = planForProductId(sub.product_id) === "free";
+    const upgradesFree = website !== undefined && isFreeWebsite(website) && !keepsFree && !isFreeSubscription;
 
     let link = false;
     if (website && !keepsFree) {
-      if (!website.subscriptionId || website.subscriptionId === sub.subscription_id) {
+      if (upgradesFree || !website.subscriptionId || website.subscriptionId === sub.subscription_id) {
         link = true;
       } else {
         // The website already has another subscription. Replace it only if that one has
@@ -300,7 +312,7 @@ export async function syncSubscription(
         link = currentEnded && !ENDED_SUBSCRIPTION_STATUSES.has(sub.status);
       }
     }
-    const duplicate = Boolean(website) && !keepsFree && !link && !ENDED_SUBSCRIPTION_STATUSES.has(sub.status);
+    const duplicate = Boolean(website) && !keepsFree && !isFreeSubscription && !link && !ENDED_SUBSCRIPTION_STATUSES.has(sub.status);
     if (duplicate) {
       console.warn("[billing] a second live subscription was paid for one website", {
         subscriptionId: sub.subscription_id,
@@ -356,8 +368,8 @@ export async function syncSubscription(
     const metadataPlan = sub.metadata?.plan;
     const plan =
       planForProductId(sub.product_id) ??
-      // A paid subscription never leaves the website on Free, even if its product isn't recognised.
-      (website.plan !== "free" ? website.plan : isPlanId(metadataPlan) && metadataPlan !== "free" ? metadataPlan : "starter");
+      // Unknown product: what our checkout sold (a Free website keeps its plan until an upgrade is paid).
+      (website.plan !== "free" ? website.plan : isPlanId(metadataPlan) ? metadataPlan : "starter");
     const shared: Partial<typeof websites.$inferInsert> = {
       subscriptionId: sub.subscription_id,
       subscriptionStatus: sub.status,
@@ -406,6 +418,10 @@ export async function syncSubscription(
       previousStatus: website.status,
       status: newStatus,
       activatedNow,
+      replacedFreeSubscriptionId:
+        upgradesFree && website.subscriptionId && website.subscriptionId !== sub.subscription_id
+          ? website.subscriptionId
+          : undefined,
     };
   });
 }
@@ -441,7 +457,13 @@ export async function syncFromPayment(payment: PaymentSnapshot): Promise<SyncRes
  * post-checkout page activate the subscription even if webhooks are delayed or
  * not configured (e.g. in local development).
  */
-export async function syncWebsiteFromCheckout(websiteId: string): Promise<SyncResult | null> {
+export async function syncWebsiteFromCheckout(websiteId: string, subscriptionId?: string): Promise<SyncResult | null> {
+  if (subscriptionId) {
+    // From the return URL, so only trusted if our checkout created it for this website.
+    // A Free checkout takes no money and may have no payment to look up below.
+    const sub = await getDodo().subscriptions.retrieve(subscriptionId);
+    if (sub.metadata?.website_id === websiteId) return syncSubscription(sub);
+  }
   const db = getDb();
   const recent = await db
     .select({ id: checkoutSessions.id })
@@ -467,8 +489,21 @@ export async function syncWebsiteFromCheckout(websiteId: string): Promise<SyncRe
   return null;
 }
 
-/** Sends lifecycle emails after a sync. Never throws. */
+/**
+ * Ends a Free subscription whose website was upgraded or removed. Never throws: it
+ * costs the customer nothing, and later events for it are ignored.
+ */
+export async function cancelFreeSubscription(subscriptionId: string): Promise<void> {
+  try {
+    await getDodo().subscriptions.update(subscriptionId, { status: "cancelled" });
+  } catch (err) {
+    console.error("[billing] could not cancel a replaced Free subscription", { subscriptionId }, (err as Error).message);
+  }
+}
+
+/** Finishes a sync: ends a replaced Free subscription and sends lifecycle emails. Never throws. */
 export async function notifyAfterSync(result: SyncResult | null): Promise<void> {
+  if (result?.replacedFreeSubscriptionId) await cancelFreeSubscription(result.replacedFreeSubscriptionId);
   if (!result?.websiteId || !result.linked) return;
   const enteredOnHold = result.status === "on_hold" && result.previousStatus !== "on_hold";
   if (!result.activatedNow && !enteredOnHold) return;
