@@ -109,7 +109,7 @@ function Result({ check, shownFixes }: { check: VisionCheck; shownFixes: number 
           <Notice
             title={`${locked} more fix${locked === 1 ? "" : "es"} for your vision`}
             action={
-              <Link href="/pricing" className="text-sm font-semibold hover:underline">
+              <Link href="#upgrade" className="text-sm font-semibold hover:underline">
                 See paid plans
               </Link>
             }

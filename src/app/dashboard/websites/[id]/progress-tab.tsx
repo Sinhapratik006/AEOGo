@@ -127,7 +127,7 @@ export async function ProgressTab({ site, audit, previous }: { site: Website; au
         <Notice
           title="Get this in your inbox every week"
           action={
-            <Link href="/pricing" className="text-sm font-semibold hover:underline">
+            <Link href="#upgrade" className="text-sm font-semibold hover:underline">
               See paid plans
             </Link>
           }

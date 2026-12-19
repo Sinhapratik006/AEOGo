@@ -24,8 +24,9 @@ import { sameQuestions } from "@/lib/aeo/progress";
 import { ENGINE_LABEL } from "@/lib/aeo/ai-provider";
 import { questionCredit, type CitedSource, type QuestionResult, type VisibilityAction, type VisibilityReport } from "@/lib/aeo/visibility";
 import type { ReactNode } from "react";
-import type { DraftField, Severity } from "@/lib/constants";
+import { isFreeWebsite, type DraftField, type Severity } from "@/lib/constants";
 import { formatDate, formatDateTime, formatDuration } from "@/lib/format";
+import { PLAN_LIST } from "@/lib/plans";
 import { reviewerName, ScoreBreakdown } from "./score-breakdown";
 import { CompetitorStandings } from "./tracking-tab";
 
@@ -75,6 +76,29 @@ export function StatusBanner({ site, checkoutCancelled }: { site: Website; check
         </Notice>
       );
     default:
+      if (isFreeWebsite(site)) {
+        return (
+          <div id="upgrade" className="scroll-mt-24">
+            <Notice
+              title={checkoutCancelled ? "Checkout was cancelled. You're still on the Free plan." : "You're on the Free plan"}
+              action={PLAN_LIST.filter((p) => p.id !== "free").map((p) => (
+                <CheckoutButton
+                  key={p.id}
+                  websiteId={site.id}
+                  plan={p.id}
+                  label={`${p.name} · $${p.priceMonthly}/mo`}
+                  variant={p.highlighted ? "primary" : "secondary"}
+                />
+              ))}
+            >
+              Upgrade this website to unlock every fix. Your history stays, and a new audit starts right after payment.{" "}
+              <Link href="/pricing" className="font-semibold hover:underline">
+                Compare plans
+              </Link>
+            </Notice>
+          </div>
+        );
+      }
       if (site.cancelAtPeriodEnd) {
         return (
           <Notice tone="amber" title={`Your plan ends on ${formatDate(site.nextBillingDate)}`} action={<ResumePlanButton websiteId={site.id} />}>

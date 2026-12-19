@@ -179,7 +179,7 @@ export async function TimelineTab({ site }: { site: Website }) {
         <Notice
           title="Get a fix list after every commit"
           action={
-            <Link href="/pricing" className="text-sm font-semibold hover:underline">
+            <Link href="#upgrade" className="text-sm font-semibold hover:underline">
               See paid plans
             </Link>
           }

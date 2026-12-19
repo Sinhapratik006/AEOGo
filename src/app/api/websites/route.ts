@@ -1,8 +1,9 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { websites } from "@/db/schema";
+import { enqueueAudit } from "@/lib/audits";
 import { joinSharedSubscription } from "@/lib/billing";
-import { LIVE_SUBSCRIPTION_STATUSES } from "@/lib/constants";
+import { isFreeWebsite, LIVE_SUBSCRIPTION_STATUSES } from "@/lib/constants";
 import { productIdForPlan } from "@/lib/dodo";
 import { automationStartedEmail, sendEmailSafely } from "@/lib/email";
 import { ConfigError } from "@/lib/env";
@@ -118,6 +119,16 @@ export const POST = withApi(async (req: Request) => {
           "The free plan is limited to one website. Upgrade to Starter to add more websites.",
         );
       }
+      const [existing] = await tx
+        .select()
+        .from(websites)
+        .where(and(eq(websites.userId, user.id), eq(websites.url, normalized.url)))
+        .for("update");
+      if (existing && LIVE_SUBSCRIPTION_STATUSES.includes(existing.status)) {
+        throw new HttpError(409, "ALREADY_SUBSCRIBED", `${existing.domain} already has an active plan.`, {
+          websiteId: existing.id,
+        });
+      }
       const [site] = await tx
         .insert(websites)
         .values({
@@ -128,8 +139,23 @@ export const POST = withApi(async (req: Request) => {
           // Free sites activate immediately — no checkout, no Dodo subscription.
           status: "active",
         })
-        .onConflictDoUpdate({ target: [websites.userId, websites.url], set: { updatedAt: new Date() } })
+        // The website may exist from a checkout that was never paid or a plan that ended: move it to Free.
+        .onConflictDoUpdate({
+          target: [websites.userId, websites.url],
+          set: {
+            plan,
+            status: "active",
+            subscriptionId: null,
+            subscriptionStatus: null,
+            productId: null,
+            nextBillingDate: null,
+            cancelAtPeriodEnd: false,
+            updatedAt: new Date(),
+          },
+        })
         .returning();
+      // Nothing else starts the first audit: there is no payment event for Free.
+      await enqueueAudit(tx, site.id, "initial");
       return ok({ websiteId: site.id, status: site.status }, 201);
     });
   }
@@ -147,10 +173,12 @@ export const POST = withApi(async (req: Request) => {
     .onConflictDoUpdate({ target: [websites.userId, websites.url], set: { updatedAt: new Date() } })
     .returning();
 
-  if (LIVE_SUBSCRIPTION_STATUSES.includes(site.status)) {
+  const upgrading = isFreeWebsite(site);
+  if (!upgrading && LIVE_SUBSCRIPTION_STATUSES.includes(site.status)) {
     throw new HttpError(409, "ALREADY_SUBSCRIBED", `${site.domain} already has an active plan.`, { websiteId: site.id });
   }
-  if (site.plan !== plan) {
+  // A Free website stays on Free until the payment arrives.
+  if (!upgrading && site.plan !== plan) {
     await db.update(websites).set({ plan, updatedAt: new Date() }).where(eq(websites.id, site.id));
   }
 

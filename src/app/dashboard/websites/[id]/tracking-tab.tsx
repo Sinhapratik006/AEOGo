@@ -21,7 +21,7 @@ export function TrackingTab({ site, audit }: { site: Website; audit: Audit }) {
         <Notice
           title="Track your own questions and competitors"
           action={
-            <Link href="/pricing" className="text-sm font-semibold hover:underline">
+            <Link href="#upgrade" className="text-sm font-semibold hover:underline">
               See paid plans
             </Link>
           }

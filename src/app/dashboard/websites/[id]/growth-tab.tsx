@@ -32,7 +32,7 @@ function Locked({ count, noun }: { count: number; noun: string }) {
     <Notice
       title={`${count} more ${noun}${count === 1 ? "" : "s"} in your plan`}
       action={
-        <Link href="/pricing" className="text-sm font-semibold hover:underline">
+        <Link href="#upgrade" className="text-sm font-semibold hover:underline">
           See paid plans
         </Link>
       }

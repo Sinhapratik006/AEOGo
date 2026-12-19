@@ -1,5 +1,5 @@
 import { notifyAfterSync, syncWebsiteFromCheckout } from "@/lib/billing";
-import { CHECKOUT_ALLOWED_STATUSES } from "@/lib/constants";
+import { CHECKOUT_ALLOWED_STATUSES, isFreeWebsite } from "@/lib/constants";
 import { ConfigError } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
 import { assertSameOrigin, ok, requireApiUser, withApi } from "@/lib/server/api";
@@ -15,7 +15,7 @@ export const POST = withApi(async (req: Request, ctx: RouteContext<"/api/website
   const { id } = await ctx.params;
   let site = await getOwnedWebsite(user.id, id);
 
-  if (CHECKOUT_ALLOWED_STATUSES.includes(site.status)) {
+  if (CHECKOUT_ALLOWED_STATUSES.includes(site.status) || isFreeWebsite(site)) {
     const limit = await rateLimit(`sync:${site.id}`, 30, 60);
     if (limit.ok) {
       try {

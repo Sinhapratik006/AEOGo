@@ -4,13 +4,18 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/lib/client/api";
-import { AUTOMATION_STATUSES, type WebsiteStatus } from "@/lib/constants";
+import { AUTOMATION_STATUSES, type PlanId, type WebsiteStatus } from "@/lib/constants";
 import { Spinner } from "../form";
 import { buttonClasses, CheckIcon, cn } from "../ui";
 import { CheckoutButton } from "./website-actions";
 
 interface StatusResponse {
-  website: { status: WebsiteStatus };
+  website: { plan: PlanId; status: WebsiteStatus };
+}
+
+/** A website upgrading from Free is already running, so only a paid plan counts as activated. */
+function isActivated(site: StatusResponse["website"]): boolean {
+  return site.plan !== "free" && AUTOMATION_STATUSES.includes(site.status);
 }
 
 const POLL_INTERVAL_MS = 3000;
@@ -19,21 +24,24 @@ const GIVE_UP_AFTER_MS = 3 * 60 * 1000;
 export function CheckoutStatus({
   websiteId,
   domain,
+  initialPlan,
   initialStatus,
   paymentStatus,
 }: {
   websiteId: string;
   domain: string;
+  initialPlan: PlanId;
   initialStatus: WebsiteStatus;
   paymentStatus: string | null;
 }) {
   const router = useRouter();
-  const [status, setStatus] = useState<WebsiteStatus>(initialStatus);
+  const [site, setSite] = useState<StatusResponse["website"]>({ plan: initialPlan, status: initialStatus });
   const [timedOut, setTimedOut] = useState(false);
   const startedAt = useRef<number | null>(null);
 
-  const active = AUTOMATION_STATUSES.includes(status);
-  const failed = !active && (status === "payment_failed" || paymentStatus === "failed" || paymentStatus === "cancelled");
+  const active = isActivated(site);
+  const onFree = site.plan === "free";
+  const failed = !active && (site.status === "payment_failed" || paymentStatus === "failed" || paymentStatus === "cancelled");
 
   useEffect(() => {
     if (active || failed) return;
@@ -45,8 +53,8 @@ export function CheckoutStatus({
       try {
         const data = await api<StatusResponse>(`/api/websites/${websiteId}/sync`, { body: {} });
         if (cancelled) return;
-        setStatus(data.website.status);
-        if (AUTOMATION_STATUSES.includes(data.website.status)) return;
+        setSite(data.website);
+        if (isActivated(data.website)) return;
       } catch {
         // Keep polling; transient errors are expected while the payment settles.
       }
@@ -75,10 +83,17 @@ export function CheckoutStatus({
       <div className="text-center">
         <h1 className="text-2xl font-bold text-ink-900">Payment didn&apos;t go through</h1>
         <p className="mt-2 text-sm text-ink-600">
-          No charge was made for {domain}. You can try again with the same or a different payment method.
+          No charge was made for {domain}. {onFree ? "It keeps running on the Free plan, and you can" : "You can"} try again
+          with the same or a different payment method.
         </p>
         <div className="mt-6 flex justify-center gap-3">
-          <CheckoutButton websiteId={websiteId} label="Try again" />
+          {onFree ? (
+            <Link href={`/dashboard/websites/${websiteId}#upgrade`} className={buttonClasses("primary", "sm")}>
+              Choose a plan
+            </Link>
+          ) : (
+            <CheckoutButton websiteId={websiteId} label="Try again" />
+          )}
           <Link href="/dashboard" className={buttonClasses("secondary", "sm")}>
             Back to dashboard
           </Link>

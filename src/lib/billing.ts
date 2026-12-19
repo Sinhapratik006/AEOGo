@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne } from "drizzle
 import { getDb, type Transaction } from "@/db";
 import { audits, checkoutSessions, subscriptions, users, websites, type Website } from "@/db/schema";
 import { enqueueAudit } from "./audits";
-import { AUTOMATION_STATUSES, isUuid, LIVE_SUBSCRIPTION_STATUSES, type PlanId, type WebsiteStatus } from "./constants";
+import { AUTOMATION_STATUSES, isFreeWebsite, isUuid, LIVE_SUBSCRIPTION_STATUSES, type PlanId, type WebsiteStatus } from "./constants";
 import { getDodo, planForProductId } from "./dodo";
 import { automationStartedEmail, paymentIssueEmail, sendEmailSafely } from "./email";
 import { isPlanId, PLANS } from "./plans";
@@ -33,7 +33,7 @@ export interface SyncResult {
   duplicate: boolean;
   previousStatus: WebsiteStatus | null;
   status: WebsiteStatus | null;
-  /** True the first time automation is switched on for the website. */
+  /** True the first time automation is switched on for the website, or when it's upgraded from Free. */
   activatedNow: boolean;
 }
 
@@ -104,7 +104,7 @@ async function restoreRemovedWebsite(
 /**
  * Writes a billing-driven update to one website and starts or stops its automation
  * when the status crosses into or out of an automated state. Returns true the
- * first time automation is switched on for the website.
+ * first time automation is switched on for the website, or when it leaves Free.
  */
 async function applyWebsiteUpdate(
   tx: Transaction,
@@ -118,7 +118,12 @@ async function applyWebsiteUpdate(
   const isAutomated = AUTOMATION_STATUSES.includes(newStatus);
 
   let activatedNow = false;
-  if (isAutomated && !wasAutomated) {
+  if (isAutomated && isFreeWebsite(website) && next.plan && next.plan !== "free") {
+    // Upgraded from Free, which was already automated: audit again with the paid plan's limits.
+    next.activatedAt = now;
+    next.nextAuditAt = now;
+    activatedNow = true;
+  } else if (isAutomated && !wasAutomated) {
     if (!website.activatedAt) {
       next.activatedAt = now;
       activatedNow = true;
@@ -150,7 +155,7 @@ export async function joinSharedSubscription(tx: Transaction, websiteId: string,
   if (capacity < 2) return false;
 
   const [site] = await tx.select().from(websites).where(eq(websites.id, websiteId)).for("update");
-  if (!site || LIVE_SUBSCRIPTION_STATUSES.includes(site.status)) return false;
+  if (!site || (LIVE_SUBSCRIPTION_STATUSES.includes(site.status) && !isFreeWebsite(site))) return false;
 
   const candidates = await tx
     .select({ id: subscriptions.id })
@@ -275,8 +280,13 @@ export async function syncSubscription(
       }
     }
 
+    // A Free website keeps running on Free until an upgrade is actually paid, so
+    // pending, failed or ended subscriptions are recorded but never applied to it.
+    const keepsFree =
+      website !== undefined && isFreeWebsite(website) && !AUTOMATION_STATUSES.includes(websiteStatusFor(sub.status));
+
     let link = false;
-    if (website) {
+    if (website && !keepsFree) {
       if (!website.subscriptionId || website.subscriptionId === sub.subscription_id) {
         link = true;
       } else {
@@ -290,7 +300,7 @@ export async function syncSubscription(
         link = currentEnded && !ENDED_SUBSCRIPTION_STATUSES.has(sub.status);
       }
     }
-    const duplicate = Boolean(website) && !link && !ENDED_SUBSCRIPTION_STATUSES.has(sub.status);
+    const duplicate = Boolean(website) && !keepsFree && !link && !ENDED_SUBSCRIPTION_STATUSES.has(sub.status);
     if (duplicate) {
       console.warn("[billing] a second live subscription was paid for one website", {
         subscriptionId: sub.subscription_id,
@@ -343,7 +353,11 @@ export async function syncSubscription(
     }
 
     const newStatus = websiteStatusFor(sub.status);
-    const plan = planForProductId(sub.product_id) ?? website.plan;
+    const metadataPlan = sub.metadata?.plan;
+    const plan =
+      planForProductId(sub.product_id) ??
+      // A paid subscription never leaves the website on Free, even if its product isn't recognised.
+      (website.plan !== "free" ? website.plan : isPlanId(metadataPlan) && metadataPlan !== "free" ? metadataPlan : "starter");
     const shared: Partial<typeof websites.$inferInsert> = {
       subscriptionId: sub.subscription_id,
       subscriptionStatus: sub.status,

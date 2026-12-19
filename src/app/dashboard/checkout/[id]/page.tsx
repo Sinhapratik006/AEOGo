@@ -33,12 +33,20 @@ async function CheckoutResult({ params, searchParams }: Pick<PageProps<"/dashboa
   if (!isUuid(id)) redirect("/dashboard");
 
   const [site] = await getDb()
-    .select({ id: websites.id, domain: websites.domain, status: websites.status })
+    .select({ id: websites.id, domain: websites.domain, plan: websites.plan, status: websites.status })
     .from(websites)
     .where(and(eq(websites.id, id), eq(websites.userId, user.id)))
     .limit(1);
   if (!site) redirect("/dashboard");
 
   const paymentStatus = typeof query.status === "string" ? query.status.toLowerCase() : null;
-  return <CheckoutStatus websiteId={site.id} domain={site.domain} initialStatus={site.status} paymentStatus={paymentStatus} />;
+  return (
+    <CheckoutStatus
+      websiteId={site.id}
+      domain={site.domain}
+      initialPlan={site.plan}
+      initialStatus={site.status}
+      paymentStatus={paymentStatus}
+    />
+  );
 }

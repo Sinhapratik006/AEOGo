@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { api, errorMessage } from "@/lib/client/api";
+import type { PlanId } from "@/lib/constants";
 import { Spinner } from "../form";
 import { buttonClasses, cn } from "../ui";
 
@@ -68,12 +69,23 @@ export function RunAuditButton({ websiteId, disabled }: { websiteId: string; dis
   );
 }
 
-export function CheckoutButton({ websiteId, label, variant = "primary" }: { websiteId: string; label: string; variant?: Variant }) {
+export function CheckoutButton({
+  websiteId,
+  label,
+  variant = "primary",
+  plan,
+}: {
+  websiteId: string;
+  label: string;
+  variant?: Variant;
+  /** Plan to buy. Defaults to the plan the website is already on. */
+  plan?: PlanId;
+}) {
   return (
     <ActionButton
       variant={variant}
       onAction={async () => {
-        const res = await api<{ checkoutUrl?: string }>(`/api/websites/${websiteId}/checkout`, { body: {} });
+        const res = await api<{ checkoutUrl?: string }>(`/api/websites/${websiteId}/checkout`, { body: { plan } });
         // No checkout URL: the website joined a free slot of an existing Growth/Pro plan.
         if (!res.checkoutUrl) {
           window.location.reload();

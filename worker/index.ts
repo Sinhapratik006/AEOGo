@@ -94,8 +94,8 @@ async function main() {
       select w.id, 'scheduled', 'queued'
       from websites w
       where w.status in ('active', 'past_due')
-        and w.next_audit_at is not null
-        and w.next_audit_at <= now()
+        -- Never scheduled: the website is active but its first audit was never queued.
+        and (w.next_audit_at is null or w.next_audit_at <= now())
         and not exists (
           select 1 from audits a where a.website_id = w.id and a.status in ('queued', 'running')
         )
