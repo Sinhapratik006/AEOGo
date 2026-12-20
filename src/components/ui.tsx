@@ -1,5 +1,7 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
+import logo from "@/assets/logo.png";
 import type { Severity, WebsiteStatus } from "@/lib/constants";
 
 export function cn(...classes: Array<string | false | null | undefined>): string {
@@ -221,10 +223,8 @@ export function Notice({
 
 export function Logo({ href = "/" }: { href?: string }) {
   return (
-    <Link href={href} className="group flex items-center gap-2 font-bold tracking-tight text-ink-900">
-      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-sm text-on-accent ring-1 ring-inset ring-white/15 transition-colors group-hover:bg-accent-hover">
-        C
-      </span>
+    <Link href={href} className="flex items-center gap-2 font-bold tracking-tight text-ink-900">
+      <Image src={logo} alt="" width={32} height={32} loading="eager" className="h-8 w-8" />
       <span className="text-lg">
         CrawlSite<span className="text-aurora-600">.si</span>
       </span>
