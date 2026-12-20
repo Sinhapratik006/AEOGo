@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Spinner } from "../form";
+import { GoogleLogo } from "../google-logo";
 
 /**
  * Signs the user in (or signs them up) with Google. Navigates the whole page
@@ -24,15 +25,7 @@ export function GoogleButton({ href, className }: { href: string; className?: st
         <Spinner />
       ) : (
         <>
-          <span
-            className="h-5 w-5 rounded-full flex items-center justify-center"
-            style={{
-              background:
-                "conic-gradient(from 270deg at 50% 50%, #4285F4 0deg 90deg, #EA4335 90deg 180deg, #FBBC05 180deg 270deg, #34A853 270deg 360deg)",
-            }}
-          >
-            <span className="text-xs font-bold text-white">G</span>
-          </span>
+          <GoogleLogo />
           Continue with Google
         </>
       )}

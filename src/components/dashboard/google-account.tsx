@@ -5,6 +5,7 @@ import { useState } from "react";
 import { api, errorMessage } from "@/lib/client/api";
 import { Card, buttonClasses } from "@/components/ui";
 import { FormError, Spinner } from "@/components/form";
+import { GoogleLogo } from "@/components/google-logo";
 
 export function GoogleAccountCard({
   googleLinked,
@@ -67,9 +68,9 @@ export function GoogleAccountCard({
                 `/api/auth/google?connect=1&next=${encodeURIComponent("/dashboard/settings")}`,
               );
             }}
-            className={buttonClasses("primary", "sm")}
+            className={buttonClasses("secondary", "sm")}
           >
-            Connect Google
+            <GoogleLogo className="h-4 w-4" /> Connect Google
           </button>
         </>
       )}
