@@ -218,7 +218,7 @@ export default function HomePage() {
                 See what we fix
               </ButtonLink>
             </div>
-            <p className="animate-fade-up mt-4 text-sm text-ink-500 [animation-delay:400ms]">Free plan available · Paid plans from $19/month · Growth covers 2 websites, Pro covers 3 · Cancel anytime</p>
+            <p className="animate-fade-up mt-4 text-sm text-ink-500 [animation-delay:400ms]">Free plan available · Paid plans from $9/month · Growth covers 2 websites, Pro covers 3 · Cancel anytime</p>
           </div>
 
           <div className="animate-fade-up relative [animation-delay:250ms]">
