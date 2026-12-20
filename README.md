@@ -161,7 +161,8 @@ npm run worker          # worker, as a separate process/service
 
 Production checklist: `APP_URL` uses `https://` (enables Secure cookies), the Dodo webhook
 points at the production URL, `DODO_PAYMENTS_ENVIRONMENT=live_mode` with live keys and live
-product ids, and `RESEND_API_KEY`/`EMAIL_FROM` are set so password resets reach users. If
+product ids, and `RESEND_API_KEY`/`EMAIL_FROM` are set so password resets and contact form
+messages are delivered. Contact messages go to `CONTACT_EMAIL`, or to every admin user if it's empty. If
 you run behind Cloudflare or Fly.io, set `TRUSTED_IP_HEADER` for accurate rate limiting.
 Review the Terms, Privacy and Refund pages (`src/app/(marketing)`) before going live;
 Dodo checks them during merchant verification.

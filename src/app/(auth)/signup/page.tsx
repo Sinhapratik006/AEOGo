@@ -9,7 +9,8 @@ import { AuthFormFallback } from "../auth-fallback";
 
 export const metadata: Metadata = {
   title: "Create your account",
-  description: "Create an CrawlSite.si account and start optimizing your website for Google and AI search.",
+  alternates: { canonical: "/signup" },
+  description: "Create a CrawlSite.si account and start optimizing your website for Google and AI search.",
 };
 
 export default function SignupPage({ searchParams }: PageProps<"/signup">) {

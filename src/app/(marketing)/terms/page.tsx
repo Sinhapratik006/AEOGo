@@ -1,15 +1,12 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { ProsePage } from "@/components/marketing/prose-page";
+import { pageMetadata } from "@/lib/page-metadata";
 
-export const metadata: Metadata = {
-  title: "Terms of Service",
-  description: "The terms that govern your use of CrawlSite.si.",
-};
+export const metadata = pageMetadata("/terms");
 
 export default function TermsPage() {
   return (
-    <ProsePage title="Terms of Service" updated="October 21, 2026">
+    <ProsePage title="Terms of Service" path="/terms">
       <p>
         These terms govern your use of CrawlSite.si (&quot;we&quot;, &quot;us&quot;), an automated Answer Engine Optimization
         service. By creating an account or purchasing a plan you agree to them.

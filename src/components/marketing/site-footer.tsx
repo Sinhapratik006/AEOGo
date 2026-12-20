@@ -3,6 +3,8 @@ import { Logo } from "../ui";
 
 const LINKS = [
   { href: "/pricing", label: "Pricing" },
+  { href: "/about", label: "About" },
+  { href: "/contact", label: "Contact" },
   { href: "/bot", label: "Our crawler" },
   { href: "/terms", label: "Terms" },
   { href: "/privacy", label: "Privacy" },
@@ -15,7 +17,7 @@ export function SiteFooter() {
     <footer className="border-t border-ink-200 bg-surface">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div>
-          <Logo />
+          <Logo lazy />
           <p className="mt-3 max-w-xs text-sm text-ink-500">
             Automated AEO, SEO and GEO. Payments securely processed by Dodo Payments.
           </p>

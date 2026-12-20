@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { Analytics } from "@vercel/analytics/next";
 import { appUrl } from "@/lib/env";
+import { SITE_PAGES } from "@/lib/site-pages";
 import "./globals.css";
 
 // Self-hosted so builds don't depend on reaching fonts.googleapis.com.
@@ -22,18 +23,19 @@ const geistMono = localFont({
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl()),
   title: {
-    default: "CrawlSite.si: AEO, SEO and GEO for Google and AI search",
+    default: SITE_PAGES[0].title,
     template: "%s · CrawlSite.si",
   },
-  description:
-    "CrawlSite.si audits your website for Google, ChatGPT, Perplexity and Google AI Overviews, writes the fixes with AI, and keeps monitoring your AEO, SEO and GEO scores automatically.",
+  description: SITE_PAGES[0].description,
   applicationName: "CrawlSite.si",
+  authors: [{ name: "CrawlSite.si", url: "/about" }],
+  // No index/follow here: it would contradict the noindex Next.js adds to 404 pages.
+  robots: { "max-image-preview": "large" },
   openGraph: {
     type: "website",
     siteName: "CrawlSite.si",
-    title: "CrawlSite.si: AEO, SEO and GEO for Google and AI search",
-    description:
-      "Rank on Google and get cited by AI: automated AEO, SEO and GEO audits with AI-written fixes, monitored continuously.",
+    title: SITE_PAGES[0].title,
+    description: SITE_PAGES[0].description,
   },
   twitter: { card: "summary_large_image" },
 };

@@ -221,10 +221,11 @@ export function Notice({
   );
 }
 
-export function Logo({ href = "/" }: { href?: string }) {
+/** Pass `lazy` when the logo is below the fold. */
+export function Logo({ href = "/", lazy = false }: { href?: string; lazy?: boolean }) {
   return (
     <Link href={href} className="flex items-center gap-2 font-bold tracking-tight text-ink-900">
-      <Image src={logo} alt="" width={32} height={32} loading="eager" className="h-8 w-8" />
+      <Image src={logo} alt="" width={32} height={32} loading={lazy ? "lazy" : "eager"} className="h-8 w-8" />
       <span className="text-lg">
         CrawlSite<span className="text-aurora-600">.si</span>
       </span>

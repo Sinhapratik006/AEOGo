@@ -1,14 +1,11 @@
-import type { Metadata } from "next";
 import { ProsePage } from "@/components/marketing/prose-page";
+import { pageMetadata } from "@/lib/page-metadata";
 
-export const metadata: Metadata = {
-  title: "Privacy Policy",
-  description: "How CrawlSite.si collects, uses and protects your data.",
-};
+export const metadata = pageMetadata("/privacy");
 
 export default function PrivacyPage() {
   return (
-    <ProsePage title="Privacy Policy" updated="October 21, 2026">
+    <ProsePage title="Privacy Policy" path="/privacy">
       <p>This policy explains what data CrawlSite.si collects, why, and the choices you have.</p>
       <h2>Data we collect</h2>
       <ul>

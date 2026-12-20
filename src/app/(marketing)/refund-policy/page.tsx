@@ -1,14 +1,12 @@
-import type { Metadata } from "next";
+import Link from "next/link";
 import { ProsePage } from "@/components/marketing/prose-page";
+import { pageMetadata } from "@/lib/page-metadata";
 
-export const metadata: Metadata = {
-  title: "Refund Policy",
-  description: "CrawlSite.si's cancellation and refund policy.",
-};
+export const metadata = pageMetadata("/refund-policy");
 
 export default function RefundPolicyPage() {
   return (
-    <ProsePage title="Refund Policy" updated="October 21, 2026">
+    <ProsePage title="Refund Policy" path="/refund-policy">
       <p>We want you to be happy with CrawlSite.si. This policy explains cancellations and refunds.</p>
       <h2>Cancel anytime</h2>
       <p>
@@ -18,7 +16,7 @@ export default function RefundPolicyPage() {
       <h2>Refunds</h2>
       <ul>
         <li>
-          If your first audit could not be completed because of a problem on our side, contact us within 14 days of
+          If your first audit could not be completed because of a problem on our side, <Link href="/contact">contact us</Link> within 14 days of
           purchase for a full refund.
         </li>
         <li>

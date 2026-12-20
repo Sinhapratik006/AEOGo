@@ -22,6 +22,8 @@ ${plans}
 
 - [Home](${base}/): What CrawlSite.si does, how it works and frequently asked questions.
 - [Pricing](${base}/pricing): Plans and a feature comparison.
+- [About](${base}/about): What CrawlSite.si does and how it works.
+- [Contact](${base}/contact): Questions about audits, plans, billing or the crawler.
 - [About CrawlSiteBot](${base}/bot): How the CrawlSite.si crawler identifies itself and behaves.
 - [Terms of Service](${base}/terms)
 - [Privacy Policy](${base}/privacy)

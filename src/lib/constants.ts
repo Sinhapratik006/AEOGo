@@ -41,6 +41,12 @@ export type Severity = "high" | "medium" | "low";
 export type DraftField = "title" | "description" | "llms_txt" | "robots_txt" | "jsonld" | "answer_summary" | "faq";
 export type DraftStatus = "draft" | "approved" | "rejected";
 
+/** Full URLs of the brand's official social profiles, published as `sameAs` in the Organization schema. */
+export const SOCIAL_PROFILES: readonly string[] = [];
+
+/** Longest message accepted by the public contact form. */
+export const CONTACT_MESSAGE_MAX = 5000;
+
 export const SESSION_COOKIE = "aeogo_session";
 export const SESSION_TTL_DAYS = 30;
 

@@ -1,13 +1,9 @@
-import type { Metadata } from "next";
 import { Faq } from "@/components/marketing/faq";
 import { PricingCards } from "@/components/marketing/pricing-cards";
+import { pageMetadata } from "@/lib/page-metadata";
 import { auditIntervalLabel, PLAN_LIST } from "@/lib/plans";
 
-export const metadata: Metadata = {
-  title: "Pricing",
-  description:
-    "CrawlSite.si plans start at $9/month: automated AEO audits, AI-written fixes, llms.txt and schema generation, and continuous monitoring.",
-};
+export const metadata = pageMetadata("/pricing");
 
 const ROWS: Array<{ label: string; value: (plan: (typeof PLAN_LIST)[number]) => string }> = [
   { label: "Pages per audit", value: (p) => p.maxPages.toLocaleString("en-US") },

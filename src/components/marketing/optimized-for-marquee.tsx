@@ -23,7 +23,7 @@ export function OptimizedForMarquee() {
             <span className="shrink-0 text-xs font-semibold tracking-wider text-ink-400 uppercase">
               Optimized for
             </span>
-            <Logo />
+            <Logo lazy />
             {ENGINES.map((engine) => engineBadge(engine))}
             {ENGINES.map((engine) => engineBadge(engine, true))}
           </div>

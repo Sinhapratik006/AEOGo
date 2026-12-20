@@ -1,14 +1,12 @@
-import type { Metadata } from "next";
+import Link from "next/link";
 import { ProsePage } from "@/components/marketing/prose-page";
+import { pageMetadata } from "@/lib/page-metadata";
 
-export const metadata: Metadata = {
-  title: "About CrawlSiteBot",
-  description: "Information about CrawlSiteBot, the crawler that audits websites for CrawlSite.si customers.",
-};
+export const metadata = pageMetadata("/bot");
 
 export default function BotPage() {
   return (
-    <ProsePage title="About CrawlSiteBot">
+    <ProsePage title="About CrawlSiteBot" path="/bot">
       <p>
         CrawlSiteBot is the crawler behind CrawlSite.si. It visits a website only after the site&apos;s owner (or someone they
         authorized) subscribes to CrawlSite.si and adds that website to their account.
@@ -31,7 +29,7 @@ export default function BotPage() {
       </ul>
       <h2>Questions or concerns</h2>
       <p>
-        If you believe CrawlSiteBot is crawling your site without your authorization, contact us with your domain and we
+        If you believe CrawlSiteBot is crawling your site without your authorization, <Link href="/contact">contact us</Link> with your domain and we
         will investigate and stop it.
       </p>
     </ProsePage>

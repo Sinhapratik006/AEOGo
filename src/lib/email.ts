@@ -17,6 +17,7 @@ interface EmailMessage {
   subject: string;
   text: string;
   html: string;
+  replyTo?: string;
 }
 
 function escapeHtml(value: string): string {
@@ -51,6 +52,7 @@ export async function sendEmail(message: EmailMessage): Promise<void> {
       subject: message.subject,
       text: message.text,
       html: message.html,
+      reply_to: message.replyTo,
     }),
     signal: AbortSignal.timeout(15_000),
   });
@@ -81,6 +83,17 @@ function layout(title: string, paragraphs: string[], cta?: { label: string; url:
 </div>
 <p style="font-size:12px;color:#64748b;margin-top:24px">You're receiving this because you have a CrawlSite.si account.${footer}</p>
 </div></body></html>`;
+}
+
+/** A message from the public contact form. Replying goes to the visitor. */
+export function contactEmail(to: string, name: string, email: string, message: string): EmailMessage {
+  return {
+    to,
+    replyTo: email,
+    subject: `Contact form: ${name}`,
+    text: `From: ${name} <${email}>\n\n${message}`,
+    html: `<p>From: ${escapeHtml(name)} &lt;${escapeHtml(email)}&gt;</p><p style="white-space:pre-wrap">${escapeHtml(message)}</p>`,
+  };
 }
 
 export function passwordResetEmail(to: string, name: string, resetUrl: string): EmailMessage {
