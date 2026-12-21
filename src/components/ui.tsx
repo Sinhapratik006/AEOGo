@@ -117,7 +117,7 @@ export function scoreColor(score: number): string {
   return "#f87171";
 }
 
-export function ScoreRing({ score, size = 64 }: { score: number | null; size?: number }) {
+export function ScoreRing({ score, size = 64, label = "AEO score" }: { score: number | null; size?: number; label?: string }) {
   const stroke = Math.max(4, Math.round(size / 12));
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -145,7 +145,7 @@ export function ScoreRing({ score, size = 64 }: { score: number | null; size?: n
       <span className="absolute font-semibold text-ink-900" style={{ fontSize: Math.round(size / 3.4) }}>
         {score ?? "-"}
       </span>
-      <span className="sr-only">{score === null ? "No score yet" : `AEO score ${score} out of 100`}</span>
+      <span className="sr-only">{score === null ? "No score yet" : `${label} ${score} out of 100`}</span>
     </div>
   );
 }

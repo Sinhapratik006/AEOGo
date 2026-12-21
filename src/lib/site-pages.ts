@@ -27,6 +27,51 @@ export const SITE_PAGES: ReadonlyArray<{
     updated: "2026-12-20",
   },
   {
+    path: "/ai-visibility-checker",
+    title: "Free AI Visibility Checker: SEO, AEO & GEO",
+    description:
+      "Check if Google, ChatGPT, Claude and Perplexity can find and cite your website. Free SEO, AEO and GEO scores in under a minute, no signup.",
+    priority: 0.9,
+    changeFrequency: "monthly",
+    updated: "2026-12-21",
+  },
+  {
+    path: "/aeo-checker",
+    title: "Free AEO Checker: Answer Engine Optimization",
+    description:
+      "Free AEO checker: test whether GPTBot, ClaudeBot and PerplexityBot can read your site, and get an answer engine optimization score with fixes.",
+    priority: 0.9,
+    changeFrequency: "monthly",
+    updated: "2026-12-21",
+  },
+  {
+    path: "/seo-audit",
+    title: "Free SEO Audit Tool: Check Your Website",
+    description:
+      "Free SEO audit of your homepage: indexing, robots.txt, sitemap, canonical, titles, meta descriptions, headings, HTTPS and more, with how to fix each.",
+    priority: 0.9,
+    changeFrequency: "monthly",
+    updated: "2026-12-21",
+  },
+  {
+    path: "/geo-optimization",
+    title: "GEO Optimization: Free Checker and Guide",
+    description:
+      "What generative engine optimization (GEO) is, what research says works, and a free checker that scores how citable your site is for AI engines.",
+    priority: 0.9,
+    changeFrequency: "monthly",
+    updated: "2026-12-21",
+  },
+  {
+    path: "/llms-txt-generator",
+    title: "Free llms.txt Generator for Any Website",
+    description:
+      "Generate an llms.txt file from your website's own pages in under a minute. Free, no signup. Copy or download it, then upload it to your site.",
+    priority: 0.8,
+    changeFrequency: "monthly",
+    updated: "2026-12-21",
+  },
+  {
     path: "/about",
     title: "About CrawlSite.si",
     description: "What CrawlSite.si does, how its AEO, SEO and GEO audits work, and the principles behind the fixes it suggests.",

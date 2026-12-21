@@ -12,6 +12,13 @@ export const SOURCES = {
     "https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler",
   perplexity: "https://docs.perplexity.ai/docs/resources/perplexity-crawlers",
   robots: "https://www.rfc-editor.org/rfc/rfc9309.html",
+  llmstxt: "https://llmstxt.org/",
+  seoStarter: "https://developers.google.com/search/docs/fundamentals/seo-starter-guide",
+  canonical: "https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls",
+  titleLinks: "https://developers.google.com/search/docs/appearance/title-link",
+  snippets: "https://developers.google.com/search/docs/appearance/snippet",
+  sitemaps: "https://developers.google.com/search/docs/crawling-indexing/sitemaps/overview",
+  structuredData: "https://developers.google.com/search/docs/appearance/structured-data/intro-structured-data",
 };
 
 /** Link to the source of a claim. */

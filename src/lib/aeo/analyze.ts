@@ -323,7 +323,8 @@ export function analyzePage(input: {
   const imagesWithoutAlt = $("img").filter((_, e) => {
     const img = $(e);
     if (img.attr("aria-hidden") === "true" || img.attr("role") === "presentation") return false;
-    return !(img.attr("alt") ?? "").trim();
+    // alt="" is the standard way to mark a decorative image, so only a missing attribute counts.
+    return img.attr("alt") === undefined;
   }).length;
   if (imagesWithoutAlt) add("IMG_ALT_MISSING", "low", `${imagesWithoutAlt} images`);
 

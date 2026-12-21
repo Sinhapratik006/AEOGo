@@ -106,6 +106,21 @@ function escapeMarkdown(value: string): string {
   return value.replace(/([\[\]])/g, "\\$1");
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** "Pricing | Example" -> "Pricing": the site name is already the file's heading. */
+export function stripSiteName(title: string, siteName: string): string {
+  if (!siteName) return title;
+  const name = escapeRegExp(siteName);
+  const stripped = title
+    .replace(new RegExp(`\\s+[|\\-–—:·]\\s+${name}\\s*$`, "i"), "")
+    .replace(new RegExp(`^${name}\\s+[|\\-–—:·]\\s+`, "i"), "")
+    .trim();
+  return stripped || title;
+}
+
 /** Generates an llms.txt (https://llmstxt.org) from the crawled pages. */
 export function buildLlmsTxt(input: {
   siteName: string;
@@ -118,7 +133,7 @@ export function buildLlmsTxt(input: {
   if (pages.length) {
     lines.push("## Pages", "");
     for (const page of pages) {
-      const title = escapeMarkdown(page.title || new URL(page.url).pathname);
+      const title = escapeMarkdown(stripSiteName(page.title, input.siteName) || new URL(page.url).pathname);
       lines.push(page.description ? `- [${title}](${page.url}): ${page.description}` : `- [${title}](${page.url})`);
     }
     lines.push("");

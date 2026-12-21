@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { analyzePage } from "@/lib/aeo/analyze";
 import { SEO_ONLY_CODES } from "@/lib/aeo/issues";
 import { seoScore } from "@/lib/aeo/seo";
+import { buildLlmsTxt, stripSiteName } from "@/lib/aeo/site-fixes";
 
 const GOOD_HEAD = `
   <meta charset="utf-8">
@@ -56,4 +57,21 @@ test("SEO score: clean pages score 100, issues lower it, AEO-only codes are igno
   assert.ok(withIssues < 100);
   // Page: (80 + 100) / 2 = 90 * 0.75 = 67.5; site: 75 * 0.25 = 18.75 → 86
   assert.equal(withIssues, 86);
+});
+
+test("images: a missing alt is flagged, an empty alt marks a decorative image", () => {
+  const page = (img: string) => `<html lang="en"><head>${GOOD_HEAD}</head><body><h1>Running shoes</h1>${img}</body></html>`;
+  assert.ok(codes(page(`<img src="/a.jpg" width="10" height="10">`)).includes("IMG_ALT_MISSING"));
+  assert.ok(!codes(page(`<img src="/a.jpg" width="10" height="10" alt="">`)).includes("IMG_ALT_MISSING"));
+  assert.ok(!codes(page(`<img src="/a.jpg" width="10" height="10" alt="A blue running shoe">`)).includes("IMG_ALT_MISSING"));
+});
+
+test("llms.txt link titles drop the site name, which is already the heading", () => {
+  assert.equal(stripSiteName("Pricing · CrawlSite.si", "CrawlSite.si"), "Pricing");
+  assert.equal(stripSiteName("Rank on Google: AEO & SEO | CrawlSite.si", "CrawlSite.si"), "Rank on Google: AEO & SEO");
+  assert.equal(stripSiteName("Example - About us", "Example"), "About us");
+  assert.equal(stripSiteName("CrawlSite.si", "CrawlSite.si"), "CrawlSite.si");
+  assert.equal(stripSiteName("CrawlSiteXsi tools", "CrawlSite.si"), "CrawlSiteXsi tools");
+  const txt = buildLlmsTxt({ siteName: "Shop", summary: "A shop.", pages: [{ url: "https://shop.test/a", title: "Shoes | Shop", description: "All shoes" }] });
+  assert.match(txt, /- \[Shoes\]\(https:\/\/shop\.test\/a\): All shoes/);
 });

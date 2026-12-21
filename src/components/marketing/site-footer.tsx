@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { TOOL_LINKS } from "@/lib/tool-links";
 import { Logo } from "../ui";
 
 const LINKS = [
@@ -22,13 +23,23 @@ export function SiteFooter() {
             Automated AEO, SEO and GEO. Payments securely processed by Dodo Payments.
           </p>
         </div>
-        <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2">
-          {LINKS.map((link) => (
-            <Link key={link.href} href={link.href} className="text-sm text-ink-600 hover:text-ink-900">
-              {link.label}
-            </Link>
-          ))}
-        </nav>
+        <div className="flex flex-col gap-4">
+          <nav aria-label="Free tools" className="flex flex-wrap gap-x-6 gap-y-2">
+            <span className="text-sm font-semibold text-ink-900">Free tools:</span>
+            {TOOL_LINKS.map((link) => (
+              <Link key={link.href} href={link.href} className="text-sm text-ink-600 hover:text-ink-900">
+                {link.label}
+              </Link>
+            ))}
+          </nav>
+          <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2">
+            {LINKS.map((link) => (
+              <Link key={link.href} href={link.href} className="text-sm text-ink-600 hover:text-ink-900">
+                {link.label}
+              </Link>
+            ))}
+          </nav>
+        </div>
       </div>
     </footer>
   );

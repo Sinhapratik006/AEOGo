@@ -171,7 +171,7 @@ export const ISSUE_INFO: Record<string, IssueInfo> = {
     scope: "page",
     title: "Images without alt text",
     why: "Alt text lets AI understand images and improves accessibility.",
-    fix: "Add short, descriptive alt text to meaningful images.",
+    fix: "Add short, descriptive alt text to meaningful images, and alt=\"\" to purely decorative ones.",
   },
   SCHEMA_INVALID: {
     scope: "page",

@@ -5,6 +5,7 @@ const NAV = [
   { href: "/#aeo-seo-geo", label: "AEO · SEO · GEO" },
   { href: "/#how-it-works", label: "How it works" },
   { href: "/#features", label: "Features" },
+  { href: "/ai-visibility-checker", label: "Free check" },
   { href: "/pricing", label: "Pricing" },
   { href: "/#faq", label: "FAQ" },
 ];

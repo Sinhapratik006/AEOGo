@@ -22,6 +22,11 @@ ${plans}
 
 - [Home](${base}/): What CrawlSite.si does, how it works and frequently asked questions.
 - [Pricing](${base}/pricing): Plans and a feature comparison.
+- [Free AI visibility checker](${base}/ai-visibility-checker): Free SEO, AEO and GEO scores for any website's homepage, with fixes.
+- [Free AEO checker](${base}/aeo-checker): Tests whether GPTBot, OAI-SearchBot, ClaudeBot and PerplexityBot can read a site.
+- [Free SEO audit](${base}/seo-audit): Technical and on-page SEO check of a homepage.
+- [GEO optimization guide and checker](${base}/geo-optimization): What generative engine optimization is, what research says works, and a free GEO score.
+- [Free llms.txt generator](${base}/llms-txt-generator): Drafts an llms.txt file from a website's own pages.
 - [About](${base}/about): What CrawlSite.si does and how it works.
 - [Contact](${base}/contact): Questions about audits, plans, billing or the crawler.
 - [About CrawlSiteBot](${base}/bot): How the CrawlSite.si crawler identifies itself and behaves.

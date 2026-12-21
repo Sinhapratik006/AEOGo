@@ -225,8 +225,8 @@ export function HomeContent({ updated, updatedLabel }: { updated: string; update
               <ButtonLink href="/signup" size="lg">
                 Start optimizing
               </ButtonLink>
-              <ButtonLink href="#aeo-seo-geo" size="lg" variant="secondary">
-                See what we fix
+              <ButtonLink href="/ai-visibility-checker" size="lg" variant="secondary">
+                Check your site free
               </ButtonLink>
             </div>
             <p className="animate-fade-up mt-4 text-sm text-ink-500 [animation-delay:400ms]">Free plan available · Paid plans from $9/month · Growth covers 2 websites, Pro covers 3 · Cancel anytime</p>
