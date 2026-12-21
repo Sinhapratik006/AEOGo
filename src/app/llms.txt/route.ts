@@ -27,6 +27,7 @@ ${plans}
 - [Free SEO audit](${base}/seo-audit): Technical and on-page SEO check of a homepage.
 - [GEO optimization guide and checker](${base}/geo-optimization): What generative engine optimization is, what research says works, and a free GEO score.
 - [Free llms.txt generator](${base}/llms-txt-generator): Drafts an llms.txt file from a website's own pages.
+- [Schema markup checker and guide](${base}/schema-markup): Checks a website's JSON-LD and explains which schema types to add.
 - [About](${base}/about): What CrawlSite.si does and how it works.
 - [Contact](${base}/contact): Questions about audits, plans, billing or the crawler.
 - [About CrawlSiteBot](${base}/bot): How the CrawlSite.si crawler identifies itself and behaves.

@@ -33,7 +33,7 @@ export const SITE_PAGES: ReadonlyArray<{
       "Check if Google, ChatGPT, Claude and Perplexity can find and cite your website. Free SEO, AEO and GEO scores in under a minute, no signup.",
     priority: 0.9,
     changeFrequency: "monthly",
-    updated: "2026-12-21",
+    updated: "2026-12-22",
   },
   {
     path: "/aeo-checker",
@@ -70,6 +70,15 @@ export const SITE_PAGES: ReadonlyArray<{
     priority: 0.8,
     changeFrequency: "monthly",
     updated: "2026-12-21",
+  },
+  {
+    path: "/schema-markup",
+    title: "Schema Markup Checker and JSON-LD Guide for SEO",
+    description:
+      "Check your website's schema markup for free, then learn which JSON-LD types to add, with copy-ready Organization and Article examples.",
+    priority: 0.8,
+    changeFrequency: "monthly",
+    updated: "2026-12-22",
   },
   {
     path: "/about",

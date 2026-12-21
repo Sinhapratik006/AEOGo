@@ -121,6 +121,61 @@ export default function AiVisibilityCheckerPage() {
         </li>
       </ol>
 
+      <h2>Five common reasons a site is invisible to AI</h2>
+      <p>
+        When a site never shows up in ChatGPT or Perplexity answers, the cause is usually technical rather than the content itself.
+        These are the problems the checker finds most often:
+      </p>
+      <ol>
+        <li>
+          <strong>The CDN blocks AI crawlers.</strong> Many CDN and firewall products now offer a one-click setting that blocks AI
+          bots, and some turn it on by default for new sites. Your robots.txt can allow every crawler while the firewall still returns
+          an error page to GPTBot or ClaudeBot. The checker sends a real request with each crawler&apos;s user agent, so it sees what
+          the bot sees.
+        </li>
+        <li>
+          <strong>robots.txt blocks the search crawler, not just the training crawler.</strong> OpenAI runs separate crawlers for
+          training (GPTBot) and for ChatGPT search (OAI-SearchBot), as its <Cite href={SOURCES.openai}>crawler documentation</Cite>{" "}
+          explains. Blocking GPTBot to opt out of training is a reasonable choice. Blocking OAI-SearchBot removes you from ChatGPT
+          search results.
+        </li>
+        <li>
+          <strong>The content only appears after JavaScript runs.</strong> Many AI crawlers read the HTML your server sends and
+          don&apos;t run scripts. If your text is loaded in the browser, the crawler sees an empty page. Server-side rendering or
+          static generation fixes this.
+        </li>
+        <li>
+          <strong>The page tells crawlers to stay away.</strong> A leftover <code>noindex</code> tag from a staging site, or a
+          canonical tag that points to a different domain, tells search engines to ignore the page. AI tools that rely on a search
+          index then never find it.
+        </li>
+        <li>
+          <strong>Nothing says who you are.</strong> Without Organization structured data, a clear About page and links to your
+          official profiles, an AI engine can&apos;t be sure which company your brand name refers to, so it is less likely to name
+          you.
+        </li>
+      </ol>
+
+      <h2>How to read your results</h2>
+      <p>
+        Each issue has a severity. <strong>High</strong> issues stop a crawler from reaching or indexing the page, so fix them first:
+        a blocked AI crawler or a <code>noindex</code> tag outweighs everything else on the list. <strong>Medium</strong> issues make
+        the page harder to understand or less likely to be quoted, such as a missing meta description or no structured data.{" "}
+        <strong>Low</strong> issues are polish, such as a title a few characters too long.
+      </p>
+      <p>
+        Every issue comes with the reason it matters and the fix, so you can hand the list straight to a developer. Once the fixes
+        are live, run the check again to confirm each score went up. The free check reads your homepage and your site-wide files. To
+        audit every page and get the code for each fix, <Link href="/signup">create an account</Link>.
+      </p>
+
+      <h2>AI visibility and Google rankings</h2>
+      <p>
+        AI visibility doesn&apos;t replace SEO; it builds on it. <Cite href={SOURCES.google}>Google&apos;s guidance on AI features</Cite>{" "}
+        says the same practices that help a page appear in Search also apply to AI Overviews and AI Mode, and that a page must be
+        indexed to be shown as a supporting link. Fix crawling and indexing first, then work on making your content easy to quote.
+      </p>
+
       <ScoreExplainer />
     </ToolPage>
   );

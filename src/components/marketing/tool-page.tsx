@@ -70,6 +70,7 @@ export function ToolPage({
               name: page.title,
               description: page.description,
               dateModified: page.updated,
+              inLanguage: "en",
               isPartOf: { "@id": `${base}/#website` },
               publisher: { "@id": `${base}/#organization` },
               breadcrumb: { "@id": `${url}#breadcrumb` },
@@ -81,7 +82,8 @@ export function ToolPage({
               applicationCategory: "BusinessApplication",
               operatingSystem: "Any",
               isAccessibleForFree: true,
-              offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+              inLanguage: "en",
+              offers: { "@type": "Offer", price: "0", priceCurrency: "USD", eligibleRegion: { "@type": "Place", name: "Worldwide" } },
               provider: { "@id": `${base}/#organization` },
             },
             {

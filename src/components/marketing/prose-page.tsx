@@ -22,6 +22,7 @@ export function ProsePage({ title, path, children }: { title: string; path?: str
               name: page.title,
               url: `${appUrl()}${page.path}`,
               dateModified: page.updated,
+              inLanguage: "en",
               publisher: { "@id": `${appUrl()}/#organization` },
             }}
           />

@@ -8,6 +8,7 @@ import { AuthFormFallback } from "../auth-fallback";
 
 export const metadata: Metadata = {
   title: "Sign in",
+  description: "Sign in to your CrawlSite.si account to see your AEO, SEO and GEO scores, reports and AI-written fixes.",
   robots: { index: false },
 };
 

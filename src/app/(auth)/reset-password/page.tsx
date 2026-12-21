@@ -5,6 +5,7 @@ import { AuthFormFallback } from "../auth-fallback";
 
 export const metadata: Metadata = {
   title: "Choose a new password",
+  description: "Choose a new password for your CrawlSite.si account, then sign in to get back to your reports.",
   robots: { index: false },
 };
 

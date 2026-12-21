@@ -3,6 +3,7 @@ import { ForgotPasswordForm } from "@/components/auth/forgot-password-form";
 
 export const metadata: Metadata = {
   title: "Reset your password",
+  description: "Forgot your CrawlSite.si password? Enter your email address and we'll send you a link to choose a new one.",
   robots: { index: false },
 };
 

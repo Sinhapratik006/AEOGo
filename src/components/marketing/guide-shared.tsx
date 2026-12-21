@@ -19,6 +19,11 @@ export const SOURCES = {
   snippets: "https://developers.google.com/search/docs/appearance/snippet",
   sitemaps: "https://developers.google.com/search/docs/crawling-indexing/sitemaps/overview",
   structuredData: "https://developers.google.com/search/docs/appearance/structured-data/intro-structured-data",
+  sdPolicies: "https://developers.google.com/search/docs/appearance/structured-data/sd-policies",
+  richResultsTest: "https://search.google.com/test/rich-results",
+  schemaValidator: "https://validator.schema.org/",
+  faqChanges: "https://developers.google.com/search/blog/2023/08/howto-faq-changes",
+  schemaOrganization: "https://schema.org/Organization",
 };
 
 /** Link to the source of a claim. */

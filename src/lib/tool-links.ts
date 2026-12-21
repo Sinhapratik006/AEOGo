@@ -5,4 +5,5 @@ export const TOOL_LINKS = [
   { href: "/seo-audit", label: "SEO audit", blurb: "Indexing, titles, HTTPS and technical SEO" },
   { href: "/geo-optimization", label: "GEO checker", blurb: "Will AI engines trust and cite your content?" },
   { href: "/llms-txt-generator", label: "llms.txt generator", blurb: "Draft an llms.txt from your own pages" },
+  { href: "/schema-markup", label: "Schema markup checker", blurb: "Check your JSON-LD and see which types to add" },
 ] as const;
