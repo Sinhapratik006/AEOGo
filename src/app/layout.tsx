@@ -4,6 +4,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { appUrl } from "@/lib/env";
 import { SITE_PAGES } from "@/lib/site-pages";
 import "./globals.css";
+import { X_HANDLE } from "@/lib/constants";
 
 // Self-hosted so builds don't depend on reaching fonts.googleapis.com.
 const geistSans = localFont({
@@ -37,7 +38,7 @@ export const metadata: Metadata = {
     title: SITE_PAGES[0].title,
     description: SITE_PAGES[0].description,
   },
-  twitter: { card: "summary_large_image" },
+  twitter: { card: "summary_large_image", site: X_HANDLE, creator: X_HANDLE },
 };
 
 export const viewport: Viewport = {

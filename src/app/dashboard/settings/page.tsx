@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { NameForm, PasswordForm } from "@/components/dashboard/account-forms";
+import { NameForm, PasswordForm, PetNameForm } from "@/components/dashboard/account-forms";
 import { GoogleAccountCard } from "@/components/dashboard/google-account";
 import { LogoutButton } from "@/components/dashboard/logout-button";
 import { buttonClasses, Card, PageHeader, Skeleton } from "@/components/ui";
@@ -32,6 +32,10 @@ async function SettingsView() {
       <Card className="p-6">
         <h2 className="mb-5 font-semibold text-ink-900">Password</h2>
         <PasswordForm />
+      </Card>
+      <Card className="p-6">
+        <h2 className="mb-3 font-semibold text-ink-900">Security question</h2>
+        <PetNameForm hasPetName={user.hasPetName} hasPassword={user.hasPassword} />
       </Card>
       <Card className="flex items-center justify-between p-6">
         <div>

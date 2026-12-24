@@ -89,3 +89,72 @@ export function PasswordForm() {
     </form>
   );
 }
+
+export function PetNameForm({ hasPetName, hasPassword }: { hasPetName: boolean; hasPassword: boolean }) {
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [isSet, setIsSet] = useState(hasPetName);
+  const [pending, setPending] = useState(false);
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const petName = String(form.get("petName") ?? "");
+    setErrors({});
+    setError(null);
+    setSaved(false);
+    if (petName.trim().length < 2) return setErrors({ petName: "Please enter your pet's name." });
+    setPending(true);
+    try {
+      await api("/api/account/pet-name", { body: { petName, currentPassword: form.get("petCurrentPassword") } });
+      formElement.reset();
+      setIsSet(true);
+      setSaved(true);
+    } catch (err) {
+      if (err instanceof ApiError && err.field) setErrors({ [err.field === "currentPassword" ? "petCurrentPassword" : err.field]: err.message });
+      else setError(errorMessage(err));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="max-w-md space-y-4" noValidate>
+      <p className="text-sm text-ink-600">
+        {isSet
+          ? "Your pet name is set. We ask for it, together with the emailed link, when you reset your password."
+          : "Not set yet. Add one so that resetting your password needs both the emailed link and this answer."}
+      </p>
+      <Field
+        id="petName"
+        name="petName"
+        label={isSet ? "New answer: what is your pet's name?" : "What is your pet's name?"}
+        autoComplete="off"
+        required
+        maxLength={50}
+        hint="Capital letters don't matter. Avoid a name you've posted publicly."
+        error={errors.petName}
+      />
+      {hasPassword && (
+        <Field
+          id="petCurrentPassword"
+          name="petCurrentPassword"
+          type="password"
+          label="Current password"
+          autoComplete="current-password"
+          required
+          error={errors.petCurrentPassword}
+        />
+      )}
+      <FormError message={error} />
+      <div className="flex items-center gap-3">
+        <button type="submit" disabled={pending} className={buttonClasses("primary", "sm")}>
+          {pending && <Spinner />} {isSet ? "Change pet name" : "Save pet name"}
+        </button>
+        {saved && <span className="text-sm text-emerald-600">Saved</span>}
+      </div>
+    </form>
+  );
+}

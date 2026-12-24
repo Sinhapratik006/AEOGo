@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { X_HANDLE } from "./constants";
 import { sitePage } from "./site-pages";
 
 const SHARE_IMAGE = {
@@ -24,6 +25,6 @@ export function pageMetadata(path: string): Metadata {
       types: { "application/rss+xml": [{ url: "/feed.xml", title: "CrawlSite.si" }] },
     },
     openGraph: { type: "website", siteName: "CrawlSite.si", locale: "en_US", url: path, title, description, images: [SHARE_IMAGE] },
-    twitter: { card: "summary_large_image", title, description, images: [SHARE_IMAGE] },
+    twitter: { card: "summary_large_image", site: X_HANDLE, creator: X_HANDLE, title, description, images: [SHARE_IMAGE] },
   };
 }

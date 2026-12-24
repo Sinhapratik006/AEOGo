@@ -49,6 +49,30 @@ export async function verifyAgainstDummyHash(password: string): Promise<false> {
   return false;
 }
 
+export const PET_NAME_MIN_LENGTH = 2;
+export const PET_NAME_MAX_LENGTH = 50;
+
+/** Case, spacing and accents typed differently still match: "  Mr  Whiskers" equals "mr whiskers". */
+function normalizePetName(answer: string): string {
+  return answer.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+export function validatePetName(answer: string): string | null {
+  const normalized = normalizePetName(answer);
+  if (normalized.length < PET_NAME_MIN_LENGTH) return "Please enter your pet's name.";
+  if (normalized.length > PET_NAME_MAX_LENGTH) return `Your pet's name must be at most ${PET_NAME_MAX_LENGTH} characters.`;
+  return null;
+}
+
+/** Hashed like a password, so the answer can't be read from a database leak. */
+export function hashPetName(answer: string): Promise<string> {
+  return hashPassword(normalizePetName(answer));
+}
+
+export function verifyPetName(answer: string, stored: string): Promise<boolean> {
+  return verifyPassword(normalizePetName(answer.slice(0, 200)), stored);
+}
+
 export function validatePasswordStrength(password: string): string | null {
   if (password.length < PASSWORD_MIN_LENGTH) return `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
   if (password.length > PASSWORD_MAX_LENGTH) return `Password must be at most ${PASSWORD_MAX_LENGTH} characters.`;

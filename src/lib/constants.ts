@@ -42,7 +42,10 @@ export type DraftField = "title" | "description" | "llms_txt" | "robots_txt" | "
 export type DraftStatus = "draft" | "approved" | "rejected";
 
 /** Full URLs of the brand's official social profiles, published as `sameAs` in the Organization schema. */
-export const SOCIAL_PROFILES: readonly string[] = [];
+export const SOCIAL_PROFILES: readonly string[] = ["https://x.com/crawlsite"];
+
+/** The brand's X (Twitter) handle, shown on link cards shared on X. */
+export const X_HANDLE = "@crawlsite";
 
 /** Longest message accepted by the public contact form. */
 export const CONTACT_MESSAGE_MAX = 5000;

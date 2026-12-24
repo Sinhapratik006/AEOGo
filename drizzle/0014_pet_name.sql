@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "pet_name_hash" text;

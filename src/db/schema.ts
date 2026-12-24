@@ -41,6 +41,9 @@ export const users = pgTable(
     passwordHash: text("password_hash"),
     // Nullable: links a Google account (email + password accounts have no Google id).
     googleId: text("google_id"),
+    // Nullable: scrypt hash of the answer to "your pet's name", asked on the password reset
+    // page in addition to the emailed link. Accounts without one reset with the link alone.
+    petNameHash: text("pet_name_hash"),
     // Lifetime free-trial claim flag: one free trial per registered user.
     // Deleting a website never clears it.
     freeTrialUsed: boolean("free_trial_used").notNull().default(false),

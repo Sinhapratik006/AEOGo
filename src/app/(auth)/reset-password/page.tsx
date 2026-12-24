@@ -1,6 +1,10 @@
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ResetPasswordForm } from "@/components/auth/reset-password-form";
+import { getDb } from "@/db";
+import { passwordResetTokens, users } from "@/db/schema";
+import { hashToken } from "@/lib/server/session";
 import { AuthFormFallback } from "../auth-fallback";
 
 export const metadata: Metadata = {
@@ -23,5 +27,19 @@ export default function ResetPasswordPage({ searchParams }: PageProps<"/reset-pa
 
 async function ResetFormWithToken({ searchParams }: Pick<PageProps<"/reset-password">, "searchParams">) {
   const { token } = await searchParams;
-  return <ResetPasswordForm token={typeof token === "string" ? token : ""} />;
+  const value = typeof token === "string" ? token.slice(0, 200) : "";
+  return <ResetPasswordForm token={value} askPetName={value ? await linkNeedsPetName(value) : false} />;
+}
+
+/** Whether this reset link belongs to an account with a pet name set. */
+async function linkNeedsPetName(token: string): Promise<boolean> {
+  const [row] = await getDb()
+    .select({ petNameHash: users.petNameHash })
+    .from(passwordResetTokens)
+    .innerJoin(users, eq(users.id, passwordResetTokens.userId))
+    .where(
+      and(eq(passwordResetTokens.id, hashToken(token)), isNull(passwordResetTokens.usedAt), gt(passwordResetTokens.expiresAt, sql`now()`)),
+    )
+    .limit(1);
+  return Boolean(row?.petNameHash);
 }

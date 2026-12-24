@@ -17,6 +17,8 @@ export interface SessionUser {
   freeTrialUsed: boolean;
   hasPassword: boolean;
   googleLinked: boolean;
+  /** Whether a pet name is set for the password reset check. */
+  hasPetName: boolean;
   sessionId: string;
 }
 
@@ -96,6 +98,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
         freeTrialUsed: users.freeTrialUsed,
         passwordHash: users.passwordHash,
         googleId: users.googleId,
+        petNameHash: users.petNameHash,
       })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
@@ -113,6 +116,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
       freeTrialUsed: row.freeTrialUsed,
       hasPassword: !!row.passwordHash,
       googleLinked: !!row.googleId,
+      hasPetName: !!row.petNameHash,
     };
   } catch (error) {
     // If the query fails (e.g. session not found, expired, or DB error),

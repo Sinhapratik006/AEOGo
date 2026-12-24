@@ -23,10 +23,15 @@ export function SignupForm({ destination, loginHref }: { destination: string; lo
       setFieldErrors({ password: "Password must be at least 8 characters." });
       return;
     }
+    const petName = String(form.get("petName") ?? "");
+    if (petName.trim().length < 2) {
+      setFieldErrors({ petName: "Please enter your pet's name." });
+      return;
+    }
     setPending(true);
     try {
       await api("/api/auth/signup", {
-        body: { name: form.get("name"), email: form.get("email"), password },
+        body: { name: form.get("name"), email: form.get("email"), password, petName },
       });
       window.location.assign(destination);
     } catch (err) {
@@ -51,6 +56,16 @@ export function SignupForm({ destination, loginHref }: { destination: string; lo
         minLength={8}
         hint="At least 8 characters."
         error={fieldErrors.password}
+      />
+      <Field
+        id="petName"
+        name="petName"
+        label="Security question: what is your pet's name?"
+        autoComplete="off"
+        required
+        maxLength={50}
+        hint="We'll ask this, together with the emailed link, if you ever reset your password. No pet? Pick a name you'll remember."
+        error={fieldErrors.petName}
       />
       <button type="submit" disabled={pending} className={buttonClasses("primary", "lg") + " w-full"}>
         {pending && <Spinner />} Create account
