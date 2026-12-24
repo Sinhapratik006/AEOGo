@@ -54,6 +54,15 @@ export const SITE_PAGES: ReadonlyArray<{
     updated: "2026-12-21",
   },
   {
+    path: "/why-not-ranking",
+    title: "Why Isn't My Website Ranking? Free Checker",
+    description:
+      "Find out why your website isn't ranking on Google, Bing, ChatGPT or Perplexity: blockers, indexing problems, thin content and domain age, with fixes.",
+    priority: 0.9,
+    changeFrequency: "monthly",
+    updated: "2026-12-24",
+  },
+  {
     path: "/geo-optimization",
     title: "GEO Optimization: Free Checker and Guide",
     description:
