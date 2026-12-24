@@ -27,9 +27,9 @@ export function getDodo(): DodoPayments {
 }
 
 /**
- * Dodo product id for a plan, from DODO_PRODUCT_ID_STARTER / _GROWTH / _PRO. The Free
- * plan's DODO_PRODUCT_ID_FREE is optional: with it, Free goes through Dodo's checkout
- * like any other plan; without it, Free websites activate immediately.
+ * Dodo product id for a plan, from DODO_PRODUCT_ID_STARTER / _GROWTH / _PRO. Free never
+ * goes through Dodo's checkout. DODO_PRODUCT_ID_FREE is only read to recognise Free
+ * subscriptions created before that changed.
  */
 export function productIdForPlan(plan: PlanId): string | null {
   return process.env[`DODO_PRODUCT_ID_${plan.toUpperCase()}`]?.trim() || null;

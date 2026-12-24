@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { AddWebsiteForm } from "@/components/dashboard/add-website-form";
 import { Notice, PageHeader, Skeleton } from "@/components/ui";
 import { getDb } from "@/db";
-import { missingBillingConfig, productIdForPlan } from "@/lib/dodo";
+import { missingBillingConfig } from "@/lib/dodo";
 import { isPlanId } from "@/lib/plans";
 import { requireUser } from "@/lib/server/auth";
 import { findUnstartedFreeWebsite } from "@/lib/server/free-trial";
@@ -40,7 +40,7 @@ async function NewWebsite({ searchParams }: Pick<PageProps<"/dashboard/websites/
           Set {missing.join(", ")} in .env.local. See README for how to create the Dodo Payments products and webhook.
         </Notice>
       )}
-      <AddWebsiteForm initialPlan={plan} initialUrl={url} freeTrialUsed={freeTrialUsed} freeCheckout={productIdForPlan("free") !== null} />
+      <AddWebsiteForm initialPlan={plan} initialUrl={url} freeTrialUsed={freeTrialUsed} />
     </div>
   );
 }

@@ -49,8 +49,7 @@ when you're ready to take real payments.
    Set the **subscription period longer than the billing frequency** (e.g. 10 years). If
    they're equal, Dodo ends the subscription after a single charge. Copy each product id
    (`pdt_...`) into `DODO_PRODUCT_ID_STARTER`, `DODO_PRODUCT_ID_GROWTH` and `DODO_PRODUCT_ID_PRO`.
-   Optional: create a fourth subscription at **$0/month** and set `DODO_PRODUCT_ID_FREE` to send the Free
-   plan through Dodo's checkout too. Leave it empty to activate Free websites without a checkout.
+   The Free plan needs no product: Free websites activate immediately, without a checkout.
    Product ids differ between test and live mode, so use the ones from the mode you're running.
 2. **API key** (Developer → API Keys): put it in `DODO_PAYMENTS_API_KEY`.
 3. **Webhook** (Developer → Webhooks → Add endpoint):

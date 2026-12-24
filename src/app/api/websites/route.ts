@@ -65,9 +65,8 @@ export const POST = withApi(async (req: Request) => {
   if (!normalized.ok) throw new HttpError(400, "VALIDATION_ERROR", normalized.error, { field: "url" });
 
   const isFree = plan === "free";
-  // Free goes through Dodo's checkout when it has a product there.
-  const needsCheckout = !isFree || productIdForPlan("free") !== null;
-  if (needsCheckout) {
+  // Free never goes through Dodo: Free websites activate immediately.
+  if (!isFree) {
     if (!productIdForPlan(plan)) throw new ConfigError(`DODO_PRODUCT_ID_${plan.toUpperCase()} is not set`);
 
     const limit = await rateLimit(`checkout:user:${user.id}`, 20, 60 * 60);
@@ -124,7 +123,7 @@ export const POST = withApi(async (req: Request) => {
           "The free plan is limited to one website. Upgrade to Starter to add more websites.",
         );
       }
-      const status = needsCheckout ? "pending_payment" : "active";
+      const status = "active";
       const [existing] = await tx
         .select()
         .from(websites)
@@ -142,7 +141,6 @@ export const POST = withApi(async (req: Request) => {
           url: normalized.url,
           domain: normalized.domain,
           plan,
-          // Without a Dodo product, Free sites activate immediately.
           status,
         })
         // The website may exist from a checkout that was never paid or a plan that ended: move it to Free.
@@ -161,11 +159,10 @@ export const POST = withApi(async (req: Request) => {
         })
         .returning();
       // Nothing else starts the first audit when there is no checkout.
-      if (!needsCheckout) await enqueueAudit(tx, site.id, "initial");
+      await enqueueAudit(tx, site.id, "initial");
       return site;
     });
-    if (!needsCheckout) return ok({ websiteId: site.id, status: site.status }, 201);
-    return ok({ websiteId: site.id, checkoutUrl: await createCheckoutForWebsite(user, site, "free") }, 201);
+    return ok({ websiteId: site.id, status: site.status }, 201);
   }
 
   const [site] = await db

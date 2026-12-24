@@ -1,9 +1,10 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
+import { enqueueAudit } from "@/lib/audits";
 import { websites } from "@/db/schema";
 import { cancelFreeSubscription, joinSharedSubscription } from "@/lib/billing";
 import { CHECKOUT_ALLOWED_STATUSES } from "@/lib/constants";
-import { isFreeWebsite, productIdForPlan } from "@/lib/dodo";
+import { isFreeWebsite } from "@/lib/dodo";
 import { automationStartedEmail, sendEmailSafely } from "@/lib/email";
 import { isPlanId } from "@/lib/plans";
 import { rateLimit } from "@/lib/rate-limit";
@@ -17,7 +18,7 @@ import {
   withApi,
 } from "@/lib/server/api";
 import { createCheckoutForWebsite } from "@/lib/server/checkout";
-import { releaseUnstartedFreeTrial } from "@/lib/server/free-trial";
+import { findUnstartedFreeWebsite, releaseUnstartedFreeTrial } from "@/lib/server/free-trial";
 import { getOwnedWebsite } from "@/lib/server/websites";
 
 /**
@@ -36,8 +37,19 @@ export const POST = withApi(async (req: Request, ctx: RouteContext<"/api/website
 
   const body = await readJsonBody(req);
   const plan = isPlanId(body.plan) ? body.plan : site.plan;
-  // Only a website that already claimed the free trial can finish Free's checkout.
-  if (plan === "free" && (upgrading || site.plan !== "free" || !productIdForPlan("free"))) throw new HttpError(400, "VALIDATION_ERROR", "Choose a paid plan.", { field: "plan" });
+  if (plan === "free") {
+    // Free has no checkout. A Free website left waiting by an unfinished checkout from
+    // before is activated directly; anything else must choose a paid plan.
+    const unstarted = await findUnstartedFreeWebsite(getDb(), user.id);
+    if (upgrading || site.plan !== "free" || unstarted?.id !== site.id) {
+      throw new HttpError(400, "VALIDATION_ERROR", "Choose a paid plan.", { field: "plan" });
+    }
+    await getDb().transaction(async (tx) => {
+      await tx.update(websites).set({ status: "active", checkoutSessionId: null, updatedAt: new Date() }).where(eq(websites.id, site.id));
+      await enqueueAudit(tx, site.id, "initial");
+    });
+    return ok({ websiteId: site.id, status: "active" });
+  }
   const limit = await rateLimit(`checkout:user:${user.id}`, 20, 60 * 60);
   if (!limit.ok) throw tooManyRequests(limit.retryAfterSeconds);
 
