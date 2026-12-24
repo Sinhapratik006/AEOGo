@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { SiteFooter } from "@/components/marketing/site-footer";
 import { SiteHeader } from "@/components/marketing/site-header";
+import { Snowfall } from "@/components/marketing/snowfall";
 
 export default function MarketingLayout({ children }: { children: ReactNode }) {
   return (
@@ -8,6 +9,7 @@ export default function MarketingLayout({ children }: { children: ReactNode }) {
       <SiteHeader />
       <main className="flex-1">{children}</main>
       <SiteFooter />
+      <Snowfall />
     </>
   );
 }
