@@ -127,7 +127,7 @@ export const SITE_PAGES: ReadonlyArray<{
     description: "How CrawlSite.si collects, uses and protects your data.",
     priority: 0.2,
     changeFrequency: "yearly",
-    updated: "2026-10-21",
+    updated: "2026-12-25",
   },
   {
     path: "/refund-policy",

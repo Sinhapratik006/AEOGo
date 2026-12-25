@@ -53,8 +53,27 @@ function ActionButton({
   );
 }
 
-export function RunAuditButton({ websiteId, disabled }: { websiteId: string; disabled?: boolean }) {
+export function RunAuditButton({
+  websiteId,
+  disabled,
+  nextAvailable,
+}: {
+  websiteId: string;
+  disabled?: boolean;
+  /** Set when the plan's on-demand audits are used up, e.g. "in 6 days". */
+  nextAvailable?: string;
+}) {
   const router = useRouter();
+  if (nextAvailable) {
+    return (
+      <div className="flex flex-col items-end">
+        <button type="button" disabled className={buttonClasses("primary")}>
+          Run audit now
+        </button>
+        <span className="mt-1 text-xs text-ink-500">On-demand audit used. Next one available {nextAvailable}.</span>
+      </div>
+    );
+  }
   return (
     <ActionButton
       variant="primary"

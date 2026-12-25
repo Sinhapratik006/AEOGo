@@ -28,3 +28,43 @@ export function pageMetadata(path: string): Metadata {
     twitter: { card: "summary_large_image", site: X_HANDLE, creator: X_HANDLE, title, description, images: [SHARE_IMAGE] },
   };
 }
+
+/**
+ * Metadata for a sign-in or sign-up page: canonical URL and full share tags, like public pages.
+ * Pass `index: false` for pages that must stay out of search (e.g. password reset links).
+ */
+export function authPageMetadata({
+  path,
+  title,
+  description,
+  index = true,
+}: {
+  path: string;
+  title: string;
+  description: string;
+  index?: boolean;
+}): Metadata {
+  return {
+    title,
+    description,
+    ...(index ? {} : { robots: { index: false } }),
+    alternates: { canonical: path },
+    openGraph: { type: "website", siteName: "CrawlSite.si", locale: "en_US", url: path, title, description, images: [SHARE_IMAGE] },
+    twitter: { card: "summary_large_image", site: X_HANDLE, creator: X_HANDLE, title, description, images: [SHARE_IMAGE] },
+  };
+}
+
+/** JSON-LD for a sign-in or sign-up page, tied to the site's Organization and WebSite nodes. */
+export function authPageJsonLd(base: string, path: string, name: string, description: string): Record<string, unknown> {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": `${base}${path}#webpage`,
+    name,
+    description,
+    url: `${base}${path}`,
+    inLanguage: "en",
+    isPartOf: { "@id": `${base}/#website` },
+    publisher: { "@id": `${base}/#organization` },
+  };
+}

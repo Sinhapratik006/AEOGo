@@ -3,7 +3,7 @@ import { getDb } from "@/db";
 import { audits } from "@/db/schema";
 import { enqueueAudit } from "@/lib/audits";
 import { isAutomationStatus } from "@/lib/constants";
-import { PLANS } from "@/lib/plans";
+import { manualAuditLabel, PLANS } from "@/lib/plans";
 import { rateLimit } from "@/lib/rate-limit";
 import { assertSameOrigin, HttpError, ok, requireApiUser, tooManyRequests, withApi } from "@/lib/server/api";
 import { getOwnedWebsite } from "@/lib/server/websites";
@@ -27,11 +27,11 @@ export const POST = withApi(async (req: Request, ctx: RouteContext<"/api/website
   if (open) throw new HttpError(409, "AUDIT_IN_PROGRESS", "An audit is already running for this website.");
 
   const plan = PLANS[site.plan];
-  const limit = await rateLimit(`manual-audit:${site.id}`, plan.manualAuditsPerDay, 24 * 60 * 60);
+  const limit = await rateLimit(`manual-audit:${site.id}`, plan.manualAuditsPerDay, plan.manualAuditWindowHours * 60 * 60);
   if (!limit.ok) {
     throw tooManyRequests(
       limit.retryAfterSeconds,
-      `Your ${plan.name} plan includes ${plan.manualAuditsPerDay} on-demand audit${plan.manualAuditsPerDay === 1 ? "" : "s"} per day. Automatic audits keep running on schedule.`,
+      `Your ${plan.name} plan includes ${manualAuditLabel(plan)}. Automatic audits keep running on schedule.`,
     );
   }
 

@@ -1,7 +1,9 @@
 import { Faq } from "@/components/marketing/faq";
 import { PricingCards } from "@/components/marketing/pricing-cards";
+import { JsonLd } from "@/components/ui";
+import { appUrl } from "@/lib/env";
 import { pageMetadata } from "@/lib/page-metadata";
-import { auditIntervalLabel, PLAN_LIST } from "@/lib/plans";
+import { auditIntervalLabel, manualAuditLabel, PLAN_LIST } from "@/lib/plans";
 
 export const metadata = pageMetadata("/pricing");
 
@@ -9,15 +11,62 @@ const ROWS: Array<{ label: string; value: (plan: (typeof PLAN_LIST)[number]) => 
   { label: "Pages per audit", value: (p) => p.maxPages.toLocaleString("en-US") },
   { label: "Automatic audits", value: (p) => auditIntervalLabel(p.auditIntervalHours) },
   { label: "AI-written fixes per audit", value: (p) => String(p.aiDraftsPerAudit) },
-  { label: "On-demand audits per day", value: (p) => String(p.manualAuditsPerDay) },
+  { label: "On-demand audits", value: (p) => manualAuditLabel(p).replace(/ on-demand audits?/, "") },
+  { label: "SEO analytics (Search Console + AI fixes)", value: (p) => (p.seoAnalytics ? "✓" : "—") },
   { label: "AI crawler & robots.txt checks", value: () => "✓" },
   { label: "llms.txt & schema generator", value: () => "✓" },
   { label: "Score history & email reports", value: () => "✓" },
 ];
 
+function pricingJsonLd(): Record<string, unknown> {
+  const base = appUrl();
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": `${base}/pricing#webpage`,
+        name: "CrawlSite.si pricing",
+        url: `${base}/pricing`,
+        inLanguage: "en",
+        isPartOf: { "@id": `${base}/#website` },
+        mainEntity: { "@id": `${base}/pricing#software` },
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": `${base}/pricing#software`,
+        name: "CrawlSite.si",
+        applicationCategory: "BusinessApplication",
+        operatingSystem: "Web",
+        url: `${base}/`,
+        publisher: { "@id": `${base}/#organization` },
+        offers: PLAN_LIST.map((plan) => ({
+          "@type": "Offer",
+          name: `${plan.name} plan`,
+          description: plan.tagline,
+          price: plan.priceMonthly.toFixed(2),
+          priceCurrency: "USD",
+          url: `${base}/pricing`,
+          ...(plan.priceMonthly > 0 && {
+            priceSpecification: {
+              "@type": "UnitPriceSpecification",
+              price: plan.priceMonthly.toFixed(2),
+              priceCurrency: "USD",
+              billingDuration: 1,
+              billingIncrement: 1,
+              unitCode: "MON",
+            },
+          }),
+        })),
+      },
+    ],
+  };
+}
+
 export default function PricingPage() {
   return (
     <>
+      <JsonLd data={pricingJsonLd()} />
       <section className="bg-linear-to-b from-aurora-50/80 to-canvas">
         <div className="mx-auto max-w-6xl px-4 pt-16 pb-10 text-center sm:px-6">
           <h1 className="text-4xl font-bold tracking-tight text-ink-900 sm:text-5xl">Pricing</h1>
@@ -28,6 +77,7 @@ export default function PricingPage() {
       </section>
 
       <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+        <h2 className="sr-only">Plans</h2>
         <PricingCards />
       </section>
 
@@ -64,7 +114,11 @@ export default function PricingPage() {
           </table>
         </div>
         <p className="mt-4 text-xs text-ink-500">
-          Prices in USD, excluding applicable taxes. Payments are processed by Dodo Payments, our merchant of record.
+          Prices in USD, excluding applicable taxes. Payments are processed by{" "}
+          <a href="https://dodopayments.com/" target="_blank" rel="noopener" className="font-medium text-aurora-600 hover:underline">
+            Dodo Payments
+          </a>
+          , our merchant of record.
         </p>
       </section>
 

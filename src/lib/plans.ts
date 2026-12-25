@@ -22,8 +22,10 @@ export interface Plan {
   speedChecks: number;
   /** AI-written answer-first summaries and FAQ sections per audit. */
   contentDraftsPerAudit: number;
-  /** Manual "run audit now" requests allowed per 24 hours. */
+  /** Manual "run audit now" requests allowed per `manualAuditWindowHours`. */
   manualAuditsPerDay: number;
+  /** Window the manual audit allowance resets over: 24 (daily) or 168 (weekly). */
+  manualAuditWindowHours: number;
   /** Checks of commits pushed to a connected GitHub repo per 24 hours. 0: not included. */
   commitAuditsPerDay: number;
   /** Emails a progress report about once a week. */
@@ -36,6 +38,10 @@ export interface Plan {
   maxCompetitors: number;
   /** Competitors, platforms, content ideas and brand vision fixes shown (each). */
   growthPlanItems: number;
+  /** SEO analytics: Google Search Console data with AI page fixes and question answers. */
+  seoAnalytics: boolean;
+  /** AI page fixes, answer drafts and AI search lookups in SEO analytics, per website per 24 hours. */
+  searchAnswersPerDay: number;
   highlighted?: boolean;
   features: string[];
 }
@@ -55,12 +61,15 @@ export const PLANS: Record<PlanId, Plan> = {
     speedChecks: 1,
     contentDraftsPerAudit: 1,
     manualAuditsPerDay: 1,
+    manualAuditWindowHours: 168,
     commitAuditsPerDay: 0,
     progressEmails: false,
     aiReviewPages: 1,
     customQuestions: false,
     maxCompetitors: 0,
     growthPlanItems: 1,
+    seoAnalytics: false,
+    searchAnswersPerDay: 0,
     features: [
       "1 website, up to 10 pages per audit",
       "Weekly automated AEO, SEO & GEO audits",
@@ -88,12 +97,15 @@ export const PLANS: Record<PlanId, Plan> = {
     speedChecks: 3,
     contentDraftsPerAudit: 5,
     manualAuditsPerDay: 1,
+    manualAuditWindowHours: 24,
     commitAuditsPerDay: 5,
     progressEmails: true,
     aiReviewPages: 3,
     customQuestions: true,
     maxCompetitors: 2,
     growthPlanItems: 10,
+    seoAnalytics: true,
+    searchAnswersPerDay: 20,
     features: [
       "1 website, up to 100 pages per audit",
       "Weekly automated AEO, SEO & GEO audits",
@@ -104,6 +116,7 @@ export const PLANS: Record<PlanId, Plan> = {
       "Claude AI content review of 3 key pages",
       "Weekly growth plan: competitors, best platforms to market on, ready-to-edit posts & content ideas",
       "Brand vision: every fix to make AI describe you the way you want",
+      "SEO analytics: your Google Search Console clicks, rankings and searches, with AI fixes for every page, exported as CSV",
       "Weekly progress email: problems fixed, AI answers won & lost",
       "GitHub commit checks: a dated AEO, SEO & GEO fix list, up to 5 a day",
       "Core Web Vitals on 3 key pages",
@@ -126,12 +139,15 @@ export const PLANS: Record<PlanId, Plan> = {
     speedChecks: 5,
     contentDraftsPerAudit: 15,
     manualAuditsPerDay: 3,
+    manualAuditWindowHours: 24,
     commitAuditsPerDay: 10,
     progressEmails: true,
     aiReviewPages: 5,
     customQuestions: true,
     maxCompetitors: 5,
     growthPlanItems: 10,
+    seoAnalytics: true,
+    searchAnswersPerDay: 50,
     highlighted: true,
     features: [
       "2 websites, up to 500 pages per audit each",
@@ -162,12 +178,15 @@ export const PLANS: Record<PlanId, Plan> = {
     speedChecks: 10,
     contentDraftsPerAudit: 40,
     manualAuditsPerDay: 10,
+    manualAuditWindowHours: 24,
     commitAuditsPerDay: 25,
     progressEmails: true,
     aiReviewPages: 8,
     customQuestions: true,
     maxCompetitors: 10,
     growthPlanItems: 10,
+    seoAnalytics: true,
+    searchAnswersPerDay: 150,
     features: [
       "3 websites, up to 2,000 pages per audit each",
       "Daily automated audits",
@@ -210,3 +229,17 @@ export function auditIntervalLabel(hours: number): string {
   }
   return `Every ${hours} hours`;
 }
+
+/** "1 on-demand audit per week", "3 on-demand audits per day". */
+export function manualAuditLabel(plan: Pick<Plan, "manualAuditsPerDay" | "manualAuditWindowHours">): string {
+  const n = plan.manualAuditsPerDay;
+  const period = plan.manualAuditWindowHours >= 168 ? "week" : "day";
+  return `${n} on-demand audit${n === 1 ? "" : "s"} per ${period}`;
+}
+
+/** SEO analytics is a paid-plan feature; admins can use it on any plan to support customers. */
+export function canUseSeoAnalytics(plan: PlanId, isAdmin = false): boolean {
+  return isAdmin || PLANS[plan].seoAnalytics;
+}
+
+export const SEO_ANALYTICS_PLAN_MESSAGE = "SEO analytics is included in the Starter, Growth and Pro plans. Upgrade this website to use it.";

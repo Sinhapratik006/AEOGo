@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireEnv, isHttpsApp } from "@/lib/env";
 import { newCodeVerifier, googleAuthUrl } from "@/lib/server/google";
+import { SEARCH_CONSOLE_COOKIE } from "@/lib/server/search-console";
 
 const OAUTH_COOKIE_MAX_AGE = 600; // 10 minutes
 const COOKIE_OPTS = {
@@ -41,6 +42,8 @@ export async function GET(req: Request): Promise<Response> {
   cookieStore.set("google_oauth_code_verifier", codeVerifier, COOKIE_OPTS);
   if (next) cookieStore.set("google_oauth_next", next, COOKIE_OPTS);
   if (connect) cookieStore.set("google_oauth_connect", "1", COOKIE_OPTS);
+  // A leftover from an abandoned Search Console round trip must not hijack this sign-in.
+  cookieStore.set(SEARCH_CONSOLE_COOKIE, "", { ...COOKIE_OPTS, maxAge: 0 });
 
   return NextResponse.redirect(googleAuthUrl({ state, codeVerifier, next }).toString(), 302);
 }

@@ -96,6 +96,11 @@ export default function WhyNotRankingPage() {
         has to be <Cite href={SOURCES.google}>indexed and eligible to appear in Search</Cite> before its AI features can use it.
       </p>
       <p>
+        Ranking high matters more now that AI answers sit above the results. In a{" "}
+        <Cite href={SOURCES.pew}>Pew Research Center study of 900 U.S. adults&apos; browsing in March 2025</Cite>, people clicked a
+        regular search result on 8% of visits to Google pages that showed an AI summary, against 15% when no summary appeared.
+      </p>
+      <p>
         For a full score breakdown, run the <Link href="/seo-audit">SEO audit</Link>, the <Link href="/aeo-checker">AEO checker</Link> or
         the <Link href="/geo-optimization">GEO checker</Link>.
       </p>

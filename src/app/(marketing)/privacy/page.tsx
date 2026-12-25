@@ -24,7 +24,50 @@ export default function PrivacyPage() {
         <li>
           <strong>Technical data:</strong> IP address and browser user agent for sign-in sessions and abuse prevention.
         </li>
+        <li>
+          <strong>Google user data:</strong> if you choose to sign in with Google or connect Google Search Console. See
+          below.
+        </li>
       </ul>
+      <h2>Google user data</h2>
+      <p>
+        <strong>Sign in with Google.</strong> We receive your Google account&apos;s name, email address and account ID, and use them
+        only to create and sign in to your CrawlSite.si account.
+      </p>
+      <p>
+        <strong>Google Search Console (optional).</strong> If you connect Search Console, we ask for read-only access
+        (the <code>webmasters.readonly</code> scope) and the connected Google account&apos;s email address. We use this access only
+        to show you, inside your CrawlSite.si dashboard, the search performance of the websites you choose: clicks,
+        impressions, click-through rate, positions, search queries and pages. We use that data to point out pages and
+        queries to improve, and, when you ask, to have AI write suggested titles, descriptions and answers for those pages.
+      </p>
+      <ul>
+        <li>
+          <strong>What we store:</strong> an encrypted OAuth refresh token, the connected Google account&apos;s email address
+          and the Search Console property you chose for each website. Search Console performance data is read from Google
+          each time you open SEO analytics and is not stored in our database.
+        </li>
+        <li>
+          <strong>Sharing:</strong> when you ask for an AI suggestion, the relevant search queries and page content are sent
+          to our AI provider (Anthropic or OpenAI) only to generate that suggestion. We do not sell Google user data, use
+          it for advertising, or use it to train AI models, and we do not let others do so.
+        </li>
+        <li>
+          <strong>Removing access:</strong> click Disconnect in SEO analytics. We revoke the access at Google and delete the
+          stored token. You can also remove CrawlSite.si at{" "}
+          <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">
+            myaccount.google.com/permissions
+          </a>
+          . Deleting your account deletes the connection.
+        </li>
+      </ul>
+      <p>
+        CrawlSite.si&apos;s use and transfer of information received from Google APIs adheres to the{" "}
+        <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">
+          Google API Services User Data Policy
+        </a>
+        , including the Limited Use requirements.
+      </p>
       <h2>How we use it</h2>
       <p>
         To provide the service (audits, reports and suggested fixes), to process payments, to send service emails such
@@ -32,8 +75,8 @@ export default function PrivacyPage() {
       </p>
       <h2>Service providers</h2>
       <p>
-        We use Dodo Payments for payments, an email delivery provider for transactional email, and Anthropic to
-        generate AI-written suggestions from your public page content. Each processes data only to provide its service
+        We use Dodo Payments for payments, an email delivery provider for transactional email, and Anthropic or
+        OpenAI to generate AI-written suggestions from your page content and, if you connect it, your Search Console data. Each processes data only to provide its service
         to us.
       </p>
       <h2>Retention</h2>

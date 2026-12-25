@@ -1,21 +1,23 @@
-import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SignupForm } from "@/components/auth/signup-form";
+import { JsonLd } from "@/components/ui";
+import { appUrl } from "@/lib/env";
+import { authPageJsonLd, authPageMetadata } from "@/lib/page-metadata";
 import { isPlanId, PLANS } from "@/lib/plans";
 import { getCurrentUser } from "@/lib/server/auth";
 import { safeNextPath } from "@/lib/url";
 import { AuthFormFallback } from "../auth-fallback";
 
-export const metadata: Metadata = {
-  title: "Create your account",
-  alternates: { canonical: "/signup" },
-  description: "Create a CrawlSite.si account and start optimizing your website for Google and AI search.",
-};
+const TITLE = "Create your account";
+const DESCRIPTION = "Create a CrawlSite.si account and start optimizing your website for Google and AI search.";
+
+export const metadata = authPageMetadata({ path: "/signup", title: TITLE, description: DESCRIPTION });
 
 export default function SignupPage({ searchParams }: PageProps<"/signup">) {
   return (
     <>
+      <JsonLd data={authPageJsonLd(appUrl(), "/signup", "Create your CrawlSite.si account", DESCRIPTION)} />
       <h1 className="text-2xl font-bold tracking-tight text-ink-900">Create your account</h1>
       <Suspense fallback={<p className="mt-1 mb-6 text-sm text-ink-600">Next, you&apos;ll add your website and choose a plan.</p>}>
         <PlanNote searchParams={searchParams} />

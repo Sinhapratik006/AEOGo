@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { safeNextPath } from "@/lib/url";
+import { searchConsoleReturnPath } from "@/lib/search-console-return";
 import { appUrl } from "@/lib/env";
 import { clientIp } from "@/lib/server/api";
 import { getDb } from "@/db";
@@ -11,6 +12,11 @@ import {
   exchangeGoogleCode,
   fetchGoogleUserInfo,
 } from "@/lib/server/google";
+import {
+  completeSearchConsoleConnection,
+  SEARCH_CONSOLE_COOKIE,
+  SearchConsoleError,
+} from "@/lib/server/search-console";
 
 const COOKIE_OPTS = {
   httpOnly: true,
@@ -25,6 +31,7 @@ function clearOAuthCookies(cookieStore: CookieStore): void {
   cookieStore.set("google_oauth_code_verifier", "", { ...COOKIE_OPTS, maxAge: 0 });
   cookieStore.set("google_oauth_next", "", { ...COOKIE_OPTS, maxAge: 0 });
   cookieStore.set("google_oauth_connect", "", { ...COOKIE_OPTS, maxAge: 0 });
+  cookieStore.set(SEARCH_CONSOLE_COOKIE, "", { ...COOKIE_OPTS, maxAge: 0 });
 }
 
 function loginError(message: string, next: string | null, req: Request): NextResponse {
@@ -40,6 +47,8 @@ function loginError(message: string, next: string | null, req: Request): NextRes
  */
 export async function GET(req: Request): Promise<Response> {
   const url = new URL(req.url);
+  const searchConsoleReturn = searchConsoleReturnPath((await cookies()).get(SEARCH_CONSOLE_COOKIE)?.value);
+  if (searchConsoleReturn) return handleSearchConsoleCallback(url, searchConsoleReturn);
   const error = url.searchParams.get("error");
   if (error) {
     // User cancelled or Google returned an error (e.g. access_denied).
@@ -193,4 +202,38 @@ async function handleCallback(
 
   clearOAuthCookies(cookieStore);
   return NextResponse.redirect(new URL(next ?? "/dashboard", appUrl()).toString(), 302);
+}
+
+/**
+ * Finishes connecting Google Search Console (read-only) for the signed-in user, then returns to
+ * the dashboard page that started it. Errors are shown there (?gsc_error=), never on the login page.
+ */
+async function handleSearchConsoleCallback(url: URL, returnPath: string): Promise<Response> {
+  const cookieStore = await cookies();
+  const savedState = cookieStore.get("google_oauth_state")?.value ?? "";
+  const codeVerifier = cookieStore.get("google_oauth_code_verifier")?.value ?? "";
+  clearOAuthCookies(cookieStore);
+
+  const back = (error?: string) => {
+    const target = new URL(returnPath, appUrl());
+    target.searchParams.delete("gsc_error");
+    if (error) target.searchParams.set("gsc_error", error);
+    return NextResponse.redirect(target.toString(), 302);
+  };
+
+  if (url.searchParams.get("error")) return back("Search Console connection was cancelled.");
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
+  if (!code || !state || !savedState || !codeVerifier || state !== savedState) {
+    return back("The Google connection expired. Please try again.");
+  }
+  const user = await getSessionUser();
+  if (!user) return loginError("Please sign in before connecting Search Console.", null, new Request(url));
+  try {
+    await completeSearchConsoleConnection(user.id, code, codeVerifier);
+  } catch (err) {
+    console.error("[search-console] connection failed", err instanceof Error ? err.message : err);
+    return back(err instanceof SearchConsoleError ? err.message : "Couldn't connect Search Console. Please try again.");
+  }
+  return back();
 }

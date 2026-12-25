@@ -1,7 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { AutoRefresh, PendingPaymentSync } from "@/components/dashboard/auto-refresh";
@@ -13,13 +13,14 @@ import {
   RemoveWebsiteButton,
   RunAuditButton,
 } from "@/components/dashboard/website-actions";
-import { Card, cn, Notice, Skeleton, StatusBadge } from "@/components/ui";
+import { ButtonLink, Card, cn, Notice, Skeleton, StatusBadge } from "@/components/ui";
 import { getDb } from "@/db";
 import { audits, websites, type Audit, type Website } from "@/db/schema";
 import { CHECKOUT_ALLOWED_STATUSES, isAutomationStatus, isUuid } from "@/lib/constants";
 import { formatDateTime, relativeTime } from "@/lib/format";
 import { auditIntervalLabel, PLANS } from "@/lib/plans";
 import { sharedSeatOwner } from "@/lib/billing";
+import { peekRateLimit } from "@/lib/rate-limit";
 import { requireUser } from "@/lib/server/auth";
 import { ChecksTab, FixesTab, HistoryTab, PagesTab, ScoreCards, StatusBanner, VisibilityTab } from "./sections";
 import { GrowthTab } from "./growth-tab";
@@ -74,17 +75,20 @@ function HeaderActions({
   openAudit,
   latestCompleted,
   sharedFrom,
+  nextManualAudit,
 }: {
   site: Website;
   openAudit?: Audit;
   latestCompleted?: Audit;
+  /** When the plan's on-demand audits are used up: when the next one is allowed ("in 6 days"). */
+  nextManualAudit?: string;
   /** Domain of the website whose subscription this one shares, if any. */
   sharedFrom?: string;
 }) {
   if (isAutomationStatus(site.status)) {
     return (
       <>
-        <RunAuditButton websiteId={site.id} disabled={Boolean(openAudit)} />
+        <RunAuditButton websiteId={site.id} disabled={Boolean(openAudit)} nextAvailable={openAudit ? undefined : nextManualAudit} />
         {latestCompleted && <ExportLink auditId={latestCompleted.id} />}
         {!site.cancelAtPeriodEnd && site.plan !== "free" && <CancelPlanButton websiteId={site.id} sharedFrom={sharedFrom} />}
       <RemoveWebsiteButton websiteId={site.id} />
@@ -131,9 +135,12 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
     .limit(1);
   if (!site) notFound();
 
-  const [auditList, sharedOwner] = await Promise.all([
+  const plan = PLANS[site.plan];
+  const [auditList, sharedOwner, manualAllowance] = await Promise.all([
     db.select().from(audits).where(eq(audits.websiteId, site.id)).orderBy(desc(audits.queuedAt)).limit(30),
     sharedSeatOwner(site),
+    // Same key and window as the "Run audit now" route, read without counting a click.
+    peekRateLimit(`manual-audit:${site.id}`, plan.manualAuditsPerDay, plan.manualAuditWindowHours * 3600),
   ]);
   const openAudit = auditList.find((a) => a.status === "queued" || a.status === "running");
   const completed = auditList.filter((a) => a.status === "completed");
@@ -142,10 +149,11 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
   const latestFinished = auditList.find((a) => a.status === "completed" || a.status === "failed");
   const lastFailed = latestFinished?.status === "failed" ? latestFinished : undefined;
 
+  // Search Console data moved to its own section.
+  if (query.tab === "search-questions") redirect(`/dashboard/seo-analytics?site=${site.id}`);
   // "issues" was the AEO tab's old name; keep old links (e.g. in emails) working.
   const requestedTab = query.tab === "issues" ? "aeo" : query.tab;
   const tab: TabId = TABS.some((t) => t.id === requestedTab) ? (requestedTab as TabId) : "growth";
-  const plan = PLANS[site.plan];
 
   return (
     <div className="space-y-6">
@@ -181,7 +189,16 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
           </p>
         </div>
         <div className="flex flex-wrap items-start gap-2">
-          <HeaderActions site={site} openAudit={openAudit} latestCompleted={latestCompleted} sharedFrom={sharedOwner?.domain} />
+          <ButtonLink href={`/dashboard/seo-analytics?site=${site.id}`} variant="secondary" size="sm">
+            SEO analytics
+          </ButtonLink>
+          <HeaderActions
+            site={site}
+            openAudit={openAudit}
+            latestCompleted={latestCompleted}
+            sharedFrom={sharedOwner?.domain}
+            nextManualAudit={manualAllowance.resetsAt ? relativeTime(manualAllowance.resetsAt) : undefined}
+          />
         </div>
       </div>
 

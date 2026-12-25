@@ -149,6 +149,8 @@ export const websites = pgTable(
     /** When the last report was emailed, and the audit it covered: the next report's baseline. */
     lastReportAt: tstz("last_report_at"),
     lastReportAuditId: uuid("last_report_audit_id"),
+    /** Google Search Console property ("sc-domain:x.com" or "https://x.com/") to read queries from. */
+    searchConsoleProperty: text("search_console_property"),
     createdAt: tstz("created_at").notNull().defaultNow(),
     updatedAt: tstz("updated_at").notNull().defaultNow(),
   },
@@ -158,6 +160,21 @@ export const websites = pgTable(
     index("websites_due_idx").on(t.status, t.nextAuditAt),
   ],
 );
+
+/**
+ * A user's Google Search Console connection (read-only). The Google account may differ from the
+ * user's own, so an agency can connect the account that has access to its clients' properties.
+ */
+export const searchConsoleConnections = pgTable("search_console_connections", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  googleEmail: text("google_email").notNull(),
+  /** AES-256-GCM encrypted OAuth refresh token. */
+  refreshToken: text("refresh_token").notNull(),
+  createdAt: tstz("created_at").notNull().defaultNow(),
+  updatedAt: tstz("updated_at").notNull().defaultNow(),
+});
 
 /** Contact people (name + email) for a website. A website can have several. */
 export const websiteContacts = pgTable(

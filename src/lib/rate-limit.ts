@@ -37,3 +37,23 @@ export async function rateLimit(key: string, limit: number, windowSeconds: numbe
     retryAfterSeconds: Number(row?.retry_after ?? window),
   };
 }
+
+/**
+ * Reads a limiter's state without counting a hit, so a page can show "used up until …" before the
+ * user clicks. `resetsAt` is null while there's allowance left.
+ */
+export async function peekRateLimit(
+  key: string,
+  limit: number,
+  windowSeconds: number,
+): Promise<{ remaining: number; resetsAt: Date | null }> {
+  const result = await getDb().execute<{ count: number; window_start: Date | string }>(
+    sql`select count, window_start from rate_limits where key = ${key}`,
+  );
+  const row = result.rows[0];
+  if (!row) return { remaining: limit, resetsAt: null };
+  const resetsAt = new Date(new Date(row.window_start).getTime() + windowSeconds * 1000);
+  if (resetsAt <= new Date()) return { remaining: limit, resetsAt: null };
+  const remaining = Math.max(0, limit - Number(row.count));
+  return { remaining, resetsAt: remaining > 0 ? null : resetsAt };
+}

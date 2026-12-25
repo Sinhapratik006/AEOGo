@@ -12,9 +12,45 @@ function isActive(pathname: string, href: string): boolean {
   return pathname.startsWith(href);
 }
 
-export function NavLinks({ unreadMessages = 0, isAdmin = false }: { unreadMessages?: number; isAdmin?: boolean }) {
+export function NavLinks({
+  unreadMessages = 0,
+  isAdmin = false,
+  vertical = false,
+}: {
+  unreadMessages?: number;
+  isAdmin?: boolean;
+  /** Sidebar layout: one link per row, admin links in their own group. */
+  vertical?: boolean;
+}) {
   const pathname = usePathname();
+  if (vertical) {
+    return (
+      <>
+        <LinkList links={DASHBOARD_LINKS} pathname={pathname} unreadMessages={unreadMessages} vertical />
+        {isAdmin && (
+          <>
+            <p className="mt-6 mb-1 px-3 text-xs font-semibold tracking-wide text-ink-500 uppercase">Admin</p>
+            <LinkList links={ADMIN_LINKS} pathname={pathname} unreadMessages={unreadMessages} vertical />
+          </>
+        )}
+      </>
+    );
+  }
   const links = isAdmin ? [...DASHBOARD_LINKS, ...ADMIN_LINKS] : DASHBOARD_LINKS;
+  return <LinkList links={links} pathname={pathname} unreadMessages={unreadMessages} />;
+}
+
+function LinkList({
+  links,
+  pathname,
+  unreadMessages,
+  vertical = false,
+}: {
+  links: Array<{ href: string; label: string }>;
+  pathname: string;
+  unreadMessages: number;
+  vertical?: boolean;
+}) {
   return (
     <>
       {links.map((link) => {
@@ -27,6 +63,7 @@ export function NavLinks({ unreadMessages = 0, isAdmin = false }: { unreadMessag
             aria-current={active ? "page" : undefined}
             className={cn(
               "inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition",
+              vertical && "w-full justify-between",
               active
                 ? "bg-aurora-50 text-aurora-700 ring-1 ring-aurora-200 ring-inset"
                 : "text-ink-600 hover:bg-ink-100 hover:text-ink-900",
