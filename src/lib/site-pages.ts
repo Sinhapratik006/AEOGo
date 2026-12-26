@@ -19,7 +19,7 @@ export const SITE_PAGES: ReadonlyArray<{
   },
   {
     path: "/pricing",
-    title: "Pricing",
+    title: "Pricing: AEO, SEO & GEO Audits from $0",
     description:
       "Start free, or from $9/month: automated AEO, SEO and GEO audits, AI-written fixes, llms.txt and schema generation, and continuous monitoring.",
     priority: 0.9,
@@ -90,20 +90,36 @@ export const SITE_PAGES: ReadonlyArray<{
     updated: "2026-12-22",
   },
   {
+    path: "/guides",
+    title: "AEO, SEO & GEO Guides",
+    description: "Plain-English guides to ranking on Google and getting cited by ChatGPT, Perplexity and Google AI Overviews, with sources for every claim.",
+    priority: 0.7,
+    changeFrequency: "weekly",
+    updated: "2026-12-26",
+  },
+  {
+    path: "/guides/aeo-vs-seo-vs-geo",
+    title: "AEO vs SEO vs GEO: What's the Difference?",
+    description: "SEO ranks you on Google, AEO lets AI assistants read and answer from your site, GEO gets you cited. What each needs, and which to do first.",
+    priority: 0.8,
+    changeFrequency: "monthly",
+    updated: "2026-12-26",
+  },
+  {
     path: "/about",
     title: "About CrawlSite.si",
-    description: "What CrawlSite.si does, how its AEO, SEO and GEO audits work, and the principles behind the fixes it suggests.",
+    description: "What CrawlSite.si does, how its AEO, SEO and GEO audits work step by step, what each audit checks, and the principles behind its fixes.",
     priority: 0.5,
     changeFrequency: "monthly",
-    updated: "2026-12-20",
+    updated: "2026-12-26",
   },
   {
     path: "/contact",
     title: "Contact CrawlSite.si",
-    description: "Contact CrawlSite.si with questions about audits, plans, billing, privacy or our crawler.",
+    description: "Contact CrawlSite.si about audits, plans, billing, privacy or CrawlSiteBot. Send a message and we reply to you by email.",
     priority: 0.5,
     changeFrequency: "yearly",
-    updated: "2026-12-20",
+    updated: "2026-12-26",
   },
   {
     path: "/bot",
@@ -116,7 +132,7 @@ export const SITE_PAGES: ReadonlyArray<{
   {
     path: "/terms",
     title: "Terms of Service",
-    description: "The terms that govern your use of CrawlSite.si.",
+    description: "The terms that govern your use of CrawlSite.si: accounts, plans and billing, acceptable use, audits and AI-written fixes, and liability.",
     priority: 0.2,
     changeFrequency: "yearly",
     updated: "2026-10-21",
@@ -124,7 +140,7 @@ export const SITE_PAGES: ReadonlyArray<{
   {
     path: "/privacy",
     title: "Privacy Policy",
-    description: "How CrawlSite.si collects, uses and protects your data.",
+    description: "How CrawlSite.si collects, uses and protects your data, including Google sign-in and Search Console data, AI providers and your rights.",
     priority: 0.2,
     changeFrequency: "yearly",
     updated: "2026-12-25",
@@ -132,7 +148,7 @@ export const SITE_PAGES: ReadonlyArray<{
   {
     path: "/refund-policy",
     title: "Refund Policy",
-    description: "CrawlSite.si's cancellation and refund policy.",
+    description: "CrawlSite.si's cancellation and refund policy: how to cancel a plan, what happens to your websites, and when refunds are given.",
     priority: 0.2,
     changeFrequency: "yearly",
     updated: "2026-10-21",

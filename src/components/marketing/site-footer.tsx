@@ -6,6 +6,7 @@ const X_URL = "https://x.com/crawlsite";
 
 const LINKS = [
   { href: "/pricing", label: "Pricing" },
+  { href: "/guides", label: "Guides" },
   { href: "/about", label: "About" },
   { href: "/contact", label: "Contact" },
   { href: "/bot", label: "Our crawler" },
