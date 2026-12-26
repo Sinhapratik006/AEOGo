@@ -1,7 +1,8 @@
 // No "server-only" import: the worker runs pull request jobs as crawlsite-si[bot].
-import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, ne, or } from "drizzle-orm";
 import { getDb } from "@/db";
-import { drafts, githubPullRequests, websites, type GithubPullRequest, type Website } from "@/db/schema";
+import { drafts, githubPullRequests, users, websites, type GithubPullRequest, type Website } from "@/db/schema";
+import { githubLimits } from "../plans";
 import { appUrl } from "../env";
 import { aiEnabled } from "../aeo/ai-provider";
 import { MAX_PLACEMENT_FILE_CHARS, placeContentInFile } from "../aeo/code-placement";
@@ -67,7 +68,7 @@ export type PullRequestResult =
  * Opens a pull request on the website's repo with every fix that can be placed in the code. The
  * rest go in the description as manual steps. Opens nothing when no file would change.
  */
-export async function openFixPullRequest(site: Website): Promise<PullRequestResult> {
+export async function openFixPullRequest(site: Website, opts: { aiPages: number }): Promise<PullRequestResult> {
   if (!site.githubRepo || !site.githubInstallationId) throw new GithubError("Choose a repository first.", 409);
   const repo = site.githubRepo;
   const fixes = await pendingFixes(site.id);
@@ -82,7 +83,7 @@ export async function openFixPullRequest(site: Website): Promise<PullRequestResu
 
   const snapshot = readTarball(await downloadTarball(token, repo, headSha));
   let plan = planFixes(snapshot, fixes);
-  if (aiEnabled()) plan = await placeContentWithAi(plan, snapshot);
+  if (aiEnabled() && opts.aiPages > 0) plan = await placeContentWithAi(plan, snapshot, opts.aiPages);
   if (plan.changes.length === 0) return { opened: false, outcomes: plan.outcomes };
 
   const tree = await githubApi<{ sha: string }>(token, `/repos/${repo}/git/trees`, {
@@ -129,6 +130,34 @@ export async function openFixPullRequest(site: Website): Promise<PullRequestResu
 const manualItemsOf = (outcomes: FixOutcome[]) =>
   outcomes.flatMap((o) => (o.status === "manual" ? [{ field: o.draft.field, url: o.draft.url, reason: o.reason }] : []));
 
+export const PULL_REQUEST_WINDOW_DAYS = 30;
+
+/**
+ * Pull requests counted against the monthly allowance: those opened in the last 30 days, plus any
+ * being prepared. Failed and empty runs don't count. `nextAt` is when the oldest one stops counting.
+ */
+export async function pullRequestUsage(websiteId: string): Promise<{ used: number; nextAt: Date | null }> {
+  const since = new Date(Date.now() - PULL_REQUEST_WINDOW_DAYS * 86_400_000);
+  const rows = await getDb()
+    .select({ createdAt: githubPullRequests.createdAt, number: githubPullRequests.number })
+    .from(githubPullRequests)
+    .where(
+      and(
+        eq(githubPullRequests.websiteId, websiteId),
+        or(
+          and(isNotNull(githubPullRequests.number), gt(githubPullRequests.createdAt, since)),
+          inArray(githubPullRequests.state, ["queued", "running"]),
+        ),
+      ),
+    )
+    .orderBy(asc(githubPullRequests.createdAt));
+  const oldestOpened = rows.find((r) => r.number !== null);
+  return {
+    used: rows.length,
+    nextAt: oldestOpened ? new Date(oldestOpened.createdAt.getTime() + PULL_REQUEST_WINDOW_DAYS * 86_400_000) : null,
+  };
+}
+
 /** Queues a pull request for the worker to prepare and open. */
 export async function queuePullRequest(site: Website): Promise<GithubPullRequest> {
   if (!site.githubRepo) throw new GithubError("Choose a repository first.", 409);
@@ -149,7 +178,8 @@ export async function runPullRequestJob(jobId: string): Promise<void> {
     db.update(githubPullRequests).set({ ...values, updatedAt: new Date() }).where(eq(githubPullRequests.id, jobId));
   try {
     if (!site) throw new GithubError("This website no longer exists.", 404);
-    const result = await openFixPullRequest(site);
+    const [owner] = await db.select({ isAdmin: users.isAdmin }).from(users).where(eq(users.id, site.userId));
+    const result = await openFixPullRequest(site, { aiPages: githubLimits(site.plan, owner?.isAdmin).aiPages });
     const manualItems = manualItemsOf(result.outcomes);
     const changedIds = result.outcomes.filter((o) => o.status === "changed").map((o) => o.draft.id);
     if (!result.opened) {
@@ -219,15 +249,13 @@ export async function syncPullRequests(site: Website, prs: GithubPullRequest[]):
   return prs.map((p) => updated.get(p.id) ?? p);
 }
 
-/** Most page files AI edits in one pull request, to bound time and cost. */
-const MAX_AI_FILES = 5;
 
 /**
  * Has AI write answer summaries and FAQ sections into each page's source file. Each block is kept
  * only if its edits are insert-only, anchor uniquely and leave the block's text in the file;
  * otherwise it stays a manual step with the reason.
  */
-export async function placeContentWithAi(plan: FixPlan, snapshot: RepoSnapshot): Promise<FixPlan> {
+export async function placeContentWithAi(plan: FixPlan, snapshot: RepoSnapshot, maxFiles: number): Promise<FixPlan> {
   const files = new Map(snapshot.text);
   for (const change of plan.changes) files.set(change.path, change.content);
   const reasons = new Map<string, string>();
@@ -242,7 +270,14 @@ export async function placeContentWithAi(plan: FixPlan, snapshot: RepoSnapshot):
     byFile.set(path, [...(byFile.get(path) ?? []), o.draft]);
   }
 
-  const groups = [...byFile.entries()].slice(0, MAX_AI_FILES);
+  // The plan's page allowance per pull request; the rest wait for the next one.
+  const all = [...byFile.entries()];
+  const groups = all.slice(0, maxFiles);
+  for (const [, drafts] of all.slice(maxFiles)) {
+    for (const d of drafts) {
+      reasons.set(d.id, `Your plan lets AI add content to ${maxFiles} page${maxFiles === 1 ? "" : "s"} per pull request, so this one waits for the next pull request.`);
+    }
+  }
   const results = await Promise.all(
     groups.map(async ([path, drafts]) => {
       let content = files.get(path)!;

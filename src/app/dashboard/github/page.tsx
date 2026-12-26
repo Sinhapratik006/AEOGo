@@ -17,10 +17,10 @@ import { getDb } from "@/db";
 import { audits, githubConnections, repoCommits, websites, type GithubConnection, type Website } from "@/db/schema";
 import { appUrl } from "@/lib/env";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { canUseGithubPullRequests, PLANS } from "@/lib/plans";
+import { canUseGithubPullRequests, githubLimits, PLANS } from "@/lib/plans";
 import { requireUser } from "@/lib/server/auth";
 import { GITHUB_SECTION, githubAppConfig, GithubError, installationRepos, type RepoOption } from "@/lib/server/github-app";
-import { listPullRequests, pendingFixes, syncPullRequests } from "@/lib/server/github-pr";
+import { listPullRequests, pendingFixes, pullRequestUsage, syncPullRequests } from "@/lib/server/github-pr";
 
 export const metadata: Metadata = { title: "GitHub" };
 
@@ -169,6 +169,7 @@ async function GithubSection({ searchParams }: Pick<PageProps<"/dashboard/github
           <PullRequestsCard
             site={site}
             allowed={canUseGithubPullRequests(site.plan, user.isAdmin)}
+            limits={githubLimits(site.plan, user.isAdmin)}
             configured={configured}
             connected={Boolean(conn)}
             repos={repos}
@@ -281,6 +282,7 @@ function AccountCard({
 async function PullRequestsCard({
   site,
   allowed,
+  limits,
   configured,
   connected,
   repos,
@@ -288,6 +290,7 @@ async function PullRequestsCard({
 }: {
   site: Website;
   allowed: boolean;
+  limits: { perMonth: number; aiPages: number };
   configured: boolean;
   connected: boolean;
   repos: RepoOption[];
@@ -330,7 +333,12 @@ async function PullRequestsCard({
       <p className="text-sm text-ink-600">No repositories found. Add one, or refresh, in the GitHub account box above.</p>
     );
   } else {
-    const [fixes, prs] = await Promise.all([pendingFixes(site.id), listPullRequests(site.id).then((list) => syncPullRequests(site, list))]);
+    const [fixes, prs, usage] = await Promise.all([
+      pendingFixes(site.id),
+      listPullRequests(site.id).then((list) => syncPullRequests(site, list)),
+      pullRequestUsage(site.id),
+    ]);
+    const usedUp = usage.used >= limits.perMonth;
     const open = prs.find((p) => p.state === "open");
     const busy = prs.find((p) => p.state === "queued" || p.state === "running");
     const latest = prs[0];
@@ -382,7 +390,20 @@ async function PullRequestsCard({
                 <ManualList items={latest.manualItems} />
               </div>
             )}
-            <OpenPullRequestButton websiteId={site.id} fixCount={fixes.length} retry={latest?.state === "failed" || latest?.state === "empty"} />
+            {usedUp ? (
+              <Notice tone="amber" title={`You've used this website's ${limits.perMonth} pull requests for this month`}>
+                {usage.nextAt ? `The next one is available on ${formatDate(usage.nextAt)}. ` : ""}
+                <Link href={`/dashboard/websites/${site.id}#upgrade`} className="font-medium underline">
+                  Upgrade for more
+                </Link>
+              </Notice>
+            ) : (
+              <OpenPullRequestButton websiteId={site.id} fixCount={fixes.length} retry={latest?.state === "failed" || latest?.state === "empty"} />
+            )}
+            <p className="text-xs text-ink-500">
+              {usage.used} of {limits.perMonth} pull requests used in the last 30 days · AI adds new content to up to {limits.aiPages} page
+              {limits.aiPages === 1 ? "" : "s"} per pull request.
+            </p>
             {fixes.length > 0 && (
               <p className="text-xs text-ink-500">
                 {fixes.length} unapplied fix{fixes.length === 1 ? "" : "es"} from the latest audits.{" "}

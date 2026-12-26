@@ -44,6 +44,10 @@ export interface Plan {
   searchAnswersPerDay: number;
   /** Fixes applied as a GitHub pull request the customer's developer reviews and merges. */
   githubPullRequests: boolean;
+  /** Pull requests opened per website in any 30 days (failed or empty runs don't count). */
+  githubPullRequestsPerMonth: number;
+  /** Page files AI may add new content to in one pull request. */
+  aiPagesPerPullRequest: number;
   highlighted?: boolean;
   features: string[];
 }
@@ -72,6 +76,8 @@ export const PLANS: Record<PlanId, Plan> = {
     growthPlanItems: 1,
     seoAnalytics: false,
     githubPullRequests: false,
+    githubPullRequestsPerMonth: 0,
+    aiPagesPerPullRequest: 0,
     searchAnswersPerDay: 0,
     features: [
       "1 website, up to 10 pages per audit",
@@ -109,26 +115,10 @@ export const PLANS: Record<PlanId, Plan> = {
     growthPlanItems: 10,
     seoAnalytics: true,
     githubPullRequests: true,
+    githubPullRequestsPerMonth: 4,
+    aiPagesPerPullRequest: 3,
     searchAnswersPerDay: 20,
-    features: [
-      "1 website, up to 100 pages per audit",
-      "Weekly automated AEO, SEO & GEO audits",
-      "20 AI-written title & description fixes per audit",
-      "5 AI-written answer & FAQ blocks per audit",
-      "AI visibility tracking: 5 questions, asked twice each",
-      "Choose your own questions and compare with 2 competitors",
-      "Claude AI content review of 3 key pages",
-      "Weekly growth plan: competitors, best platforms to market on, ready-to-edit posts & content ideas",
-      "Brand vision: every fix to make AI describe you the way you want",
-      "SEO analytics: your Google Search Console clicks, rankings and searches, with AI fixes for every page, exported as CSV",
-      "Fixes delivered as a GitHub pull request: your developer reviews and merges",
-      "Weekly progress email: problems fixed, AI answers won & lost",
-      "GitHub commit checks: a dated AEO, SEO & GEO fix list, up to 5 a day",
-      "Core Web Vitals on 3 key pages",
-      "AI crawler access, robots.txt & firewall checks",
-      "llms.txt and schema markup generator",
-      "AEO, SEO & GEO score tracking",
-    ],
+    features: [],
   },
   growth: {
     id: "growth",
@@ -153,22 +143,11 @@ export const PLANS: Record<PlanId, Plan> = {
     growthPlanItems: 10,
     seoAnalytics: true,
     githubPullRequests: true,
+    githubPullRequestsPerMonth: 12,
+    aiPagesPerPullRequest: 10,
     searchAnswersPerDay: 50,
     highlighted: true,
-    features: [
-      "2 websites, up to 500 pages per audit each",
-      "Automated audits every 3 days",
-      "60 AI-written title & description fixes per audit",
-      "15 AI-written answer & FAQ blocks per audit",
-      "AI visibility tracking: 8 questions, asked twice each",
-      "Compare with 5 competitors in AI answers",
-      "Claude AI content review of 5 key pages",
-      "Core Web Vitals on 5 key pages",
-      "Everything in Starter",
-      "Up to 3 on-demand audits per day",
-      "Up to 10 GitHub commit checks per day",
-      "CSV exports of every issue",
-    ],
+    features: [],
   },
   pro: {
     id: "pro",
@@ -193,23 +172,50 @@ export const PLANS: Record<PlanId, Plan> = {
     growthPlanItems: 10,
     seoAnalytics: true,
     githubPullRequests: true,
+    githubPullRequestsPerMonth: 40,
+    aiPagesPerPullRequest: 25,
     searchAnswersPerDay: 150,
-    features: [
-      "3 websites, up to 2,000 pages per audit each",
-      "Daily automated audits",
-      "150 AI-written title & description fixes per audit",
-      "40 AI-written answer & FAQ blocks per audit",
-      "AI visibility tracking: 12 questions, asked 3 times each",
-      "Compare with 10 competitors in AI answers",
-      "Claude AI content review of 8 key pages",
-      "Core Web Vitals on 10 key pages",
-      "Everything in Growth",
-      "Up to 10 on-demand audits per day",
-      "Up to 25 GitHub commit checks per day",
-      "Priority crawling queue",
-    ],
+    features: [],
   },
 };
+
+/**
+ * Every paid plan lists the same features in the same order, each with its own numbers, so a bigger
+ * plan visibly gets more of everything. Built from the plan's limits so the text can't drift.
+ */
+function paidFeatures(p: Plan, extras: string[] = []): string[] {
+  const n = (value: number) => value.toLocaleString("en-US");
+  const days = p.auditIntervalHours / 24;
+  const audits = days <= 1 ? "Daily automated AEO, SEO & GEO audits" : days < 7 ? `Automated AEO, SEO & GEO audits every ${days} days` : "Weekly automated AEO, SEO & GEO audits";
+  const growthPlan = days <= 1 ? "Daily growth plan" : days < 7 ? `Growth plan every ${days} days` : "Weekly growth plan";
+  const manual = manualAuditLabel(p);
+  return [
+    `${websitesLabel(p.maxWebsites)}, up to ${n(p.maxPages)} pages per audit${p.maxWebsites > 1 ? " each" : ""}`,
+    audits,
+    `${manual[0].toUpperCase()}${manual.slice(1)}`,
+    `${p.aiDraftsPerAudit} AI-written title & description fixes per audit`,
+    `${p.contentDraftsPerAudit} AI-written answer & FAQ blocks per audit`,
+    `AI visibility tracking: ${p.visibilityQuestions} questions, asked ${p.visibilityRuns === 2 ? "twice" : `${p.visibilityRuns} times`} each`,
+    `Choose your own questions and compare with ${p.maxCompetitors} competitors in AI answers`,
+    `Claude AI content review of ${p.aiReviewPages} key pages`,
+    `${growthPlan}: competitors, best platforms to market on, ready-to-edit posts & content ideas`,
+    "Brand vision: every fix to make AI describe you the way you want",
+    `SEO analytics: your Google Search Console clicks, rankings and searches, with ${p.searchAnswersPerDay} AI page fixes a day, exported as CSV`,
+    `${p.githubPullRequestsPerMonth} GitHub pull requests a month: crawlsite-si[bot] puts your fixes in the code, with AI adding new content to ${p.aiPagesPerPullRequest} pages each`,
+    `GitHub commit checks: a dated AEO, SEO & GEO fix list, up to ${p.commitAuditsPerDay} a day`,
+    "Weekly progress email: problems fixed, AI answers won & lost",
+    `Core Web Vitals on ${p.speedChecks} key pages`,
+    "AI crawler access, robots.txt & firewall checks",
+    "llms.txt and schema markup generator",
+    "CSV export of every issue",
+    "AEO, SEO & GEO score tracking",
+    ...extras,
+  ];
+}
+
+PLANS.starter.features = paidFeatures(PLANS.starter);
+PLANS.growth.features = paidFeatures(PLANS.growth);
+PLANS.pro.features = paidFeatures(PLANS.pro, ["Priority crawling queue: your audits run first"]);
 
 export const PLAN_LIST: Plan[] = PLAN_IDS.map((id) => PLANS[id]);
 
@@ -258,3 +264,15 @@ export function canUseGithubPullRequests(plan: PlanId, isAdmin = false): boolean
 
 export const GITHUB_PLAN_MESSAGE =
   "Fixes as GitHub pull requests are included in the Starter, Growth and Pro plans. Upgrade this website to use them.";
+
+/** Pull request allowance for a website. Admins get at least Pro's, on any plan, to support customers. */
+export function githubLimits(plan: PlanId, isAdmin = false): { perMonth: number; aiPages: number } {
+  const own = PLANS[plan];
+  const pro = PLANS.pro;
+  return isAdmin
+    ? {
+        perMonth: Math.max(own.githubPullRequestsPerMonth, pro.githubPullRequestsPerMonth),
+        aiPages: Math.max(own.aiPagesPerPullRequest, pro.aiPagesPerPullRequest),
+      }
+    : { perMonth: own.githubPullRequestsPerMonth, aiPages: own.aiPagesPerPullRequest };
+}

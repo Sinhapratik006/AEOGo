@@ -1,7 +1,8 @@
-import { canUseGithubPullRequests, GITHUB_PLAN_MESSAGE } from "@/lib/plans";
+import { formatDate } from "@/lib/format";
+import { canUseGithubPullRequests, GITHUB_PLAN_MESSAGE, githubLimits } from "@/lib/plans";
 import { rateLimit } from "@/lib/rate-limit";
 import { assertSameOrigin, HttpError, ok, requireApiUser, tooManyRequests, withApi } from "@/lib/server/api";
-import { listPullRequests, pendingFixes, queuePullRequest, syncPullRequests } from "@/lib/server/github-pr";
+import { listPullRequests, pendingFixes, pullRequestUsage, queuePullRequest, syncPullRequests } from "@/lib/server/github-pr";
 import { getOwnedWebsite } from "@/lib/server/websites";
 
 /** Queues a pull request with the website's current fixes. The worker prepares and opens it as crawlsite-si[bot]. */
@@ -22,6 +23,19 @@ export const POST = withApi(async (req: Request, ctx: RouteContext<"/api/website
   if ((await pendingFixes(site.id)).length === 0)
     throw new HttpError(409, "NO_FIXES", "There are no new fixes to send. Run an audit to get fresh ones.");
 
+  const { perMonth } = githubLimits(site.plan, user.isAdmin);
+  const usage = await pullRequestUsage(site.id);
+  if (usage.used >= perMonth) {
+    throw new HttpError(
+      429,
+      "PULL_REQUEST_LIMIT",
+      `Your plan includes ${perMonth} pull request${perMonth === 1 ? "" : "s"} a month for this website, and you've used them.` +
+        (usage.nextAt ? ` The next one is available on ${formatDate(usage.nextAt)}.` : "") +
+        " Upgrade for more.",
+    );
+  }
+
+  // Safety net against rapid repeats, on top of the monthly allowance.
   const limit = await rateLimit(`github-pr:${site.id}`, user.isAdmin ? 50 : 10, 86_400);
   if (!limit.ok) throw tooManyRequests(limit.retryAfterSeconds, "You've opened a lot of pull requests today. Please try again tomorrow.");
 

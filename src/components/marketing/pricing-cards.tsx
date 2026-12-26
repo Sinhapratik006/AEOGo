@@ -39,12 +39,19 @@ export function PricingCards() {
             Start with {plan.name}
           </ButtonLink>
           <ul className="mt-8 space-y-3 text-sm text-ink-700">
-            {plan.features.map((feature) => (
-              <li key={feature} className="flex gap-2.5">
-                <CheckIcon className="mt-px shrink-0 text-aurora-600" />
-                {feature}
-              </li>
-            ))}
+            {plan.features.map((feature) =>
+              // "Everything in Starter, plus:" introduces the list rather than being a feature.
+              feature.endsWith(":") ? (
+                <li key={feature} className="font-semibold text-ink-900">
+                  {feature}
+                </li>
+              ) : (
+                <li key={feature} className="flex gap-2.5">
+                  <CheckIcon className="mt-px shrink-0 text-aurora-600" />
+                  {feature}
+                </li>
+              ),
+            )}
           </ul>
         </div>
       ))}
