@@ -32,13 +32,34 @@ export interface GithubAppConfig {
   privateKey: string;
 }
 
+/**
+ * Turns however the .pem ended up in a hosting dashboard back into a PEM: wrapped in quotes, on one
+ * line with literal "\n", with its line breaks turned into spaces, or base64-encoded as a whole.
+ */
+export function normalizePrivateKey(raw: string | undefined): string {
+  let key = (raw ?? "").trim();
+  if (key.length > 1 && /["'`]/.test(key[0]) && key.at(-1) === key[0]) key = key.slice(1, -1).trim();
+  key = key.replace(/\\r\\n|\\n/g, "\n").replace(/\r\n/g, "\n").trim();
+  if (key && !key.includes("-----BEGIN")) {
+    // The whole file base64-encoded (some hosts suggest this for multi-line values).
+    const decoded = Buffer.from(key.replace(/\s+/g, ""), "base64").toString("utf8");
+    if (decoded.includes("-----BEGIN")) return normalizePrivateKey(decoded);
+    return key;
+  }
+  const match = key.match(/^(-----BEGIN [A-Z ]+-----)([\s\S]*?)(-----END [A-Z ]+-----)$/);
+  if (!match) return key;
+  // Rebuild the body as 64-character lines, whatever whitespace it arrived with.
+  const body = match[2].replace(/\s+/g, "");
+  const lines = body.match(/.{1,64}/g) ?? [];
+  return `${match[1]}\n${lines.join("\n")}\n${match[3]}\n`;
+}
+
 export function githubAppConfig(): GithubAppConfig | null {
   const appId = process.env.GITHUB_APP_ID?.trim();
   const slug = process.env.GITHUB_APP_SLUG?.trim();
   const clientId = process.env.GITHUB_APP_CLIENT_ID?.trim();
   const clientSecret = process.env.GITHUB_APP_CLIENT_SECRET?.trim();
-  // Hosting dashboards often store the PEM on one line with literal "\n".
-  const privateKey = process.env.GITHUB_APP_PRIVATE_KEY?.replace(/\\n/g, "\n").trim();
+  const privateKey = normalizePrivateKey(process.env.GITHUB_APP_PRIVATE_KEY);
   if (!appId || !slug || !clientId || !clientSecret || !privateKey) return null;
   return { appId, slug, clientId, clientSecret, privateKey };
 }
