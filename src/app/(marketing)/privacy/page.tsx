@@ -82,8 +82,10 @@ export default function PrivacyPage() {
           only while preparing a pull request and don&apos;t keep it afterwards.
         </li>
         <li>
-          <strong>Sharing:</strong> your code isn&apos;t sent to AI providers. Changes are made by matching the exact text of
-          each fix in your files.
+          <strong>Sharing:</strong> titles, descriptions, robots.txt, llms.txt and schema are changed by matching the
+          exact text of each fix, without AI. To add new page content such as an answer summary or FAQ section, we send
+          that one page&apos;s source file to our AI provider (Anthropic or OpenAI) to write the content into it. We
+          don&apos;t send the rest of your code, and the providers don&apos;t use it to train their models.
         </li>
         <li>
           <strong>Removing access:</strong> click Disconnect on the website&apos;s fixes, and uninstall the CrawlSite.si app

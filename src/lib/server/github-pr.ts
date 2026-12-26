@@ -3,7 +3,22 @@ import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { getDb } from "@/db";
 import { drafts, githubPullRequests, type GithubPullRequest, type Website } from "@/db/schema";
 import { appUrl } from "../env";
-import { fixBranchName, planFixes, pullRequestBody, readTarball, type FixInput, type FixOutcome } from "../github-fixes";
+import { aiEnabled } from "../aeo/ai-provider";
+import { MAX_PLACEMENT_FILE_CHARS, placeContentInFile } from "../aeo/code-placement";
+import {
+  applyInsertEdits,
+  containsFixText,
+  findPageFile,
+  fixBranchName,
+  markPlaced,
+  planFixes,
+  pullRequestBody,
+  readTarball,
+  type FixInput,
+  type FixOutcome,
+  type FixPlan,
+  type RepoSnapshot,
+} from "../github-fixes";
 import { githubApi, GithubError, installationToken } from "./github-app";
 
 const MAX_TARBALL_BYTES = 80 * 1024 * 1024;
@@ -66,7 +81,8 @@ export async function openFixPullRequest(site: Website): Promise<PullRequestResu
   const commit = await githubApi<{ tree: { sha: string } }>(token, `/repos/${repo}/git/commits/${headSha}`);
 
   const snapshot = readTarball(await downloadTarball(token, repo, headSha));
-  const plan = planFixes(snapshot, fixes);
+  let plan = planFixes(snapshot, fixes);
+  if (aiEnabled()) plan = await placeContentWithAi(plan, snapshot);
   if (plan.changes.length === 0) return { opened: false, outcomes: plan.outcomes };
 
   const tree = await githubApi<{ sha: string }>(token, `/repos/${repo}/git/trees`, {
@@ -165,4 +181,74 @@ export async function syncPullRequests(site: Website, prs: GithubPullRequest[]):
     }),
   );
   return prs.map((p) => updated.get(p.id) ?? p);
+}
+
+/** Most page files AI edits in one pull request, to bound time and cost. */
+const MAX_AI_FILES = 5;
+
+/**
+ * Has AI write answer summaries and FAQ sections into each page's source file. Each block is kept
+ * only if its edits are insert-only, anchor uniquely and leave the block's text in the file;
+ * otherwise it stays a manual step with the reason.
+ */
+export async function placeContentWithAi(plan: FixPlan, snapshot: RepoSnapshot): Promise<FixPlan> {
+  const files = new Map(snapshot.text);
+  for (const change of plan.changes) files.set(change.path, change.content);
+  const reasons = new Map<string, string>();
+  const byFile = new Map<string, FixInput[]>();
+  for (const o of plan.outcomes) {
+    if (o.status !== "manual" || (o.draft.field !== "answer_summary" && o.draft.field !== "faq")) continue;
+    const path = findPageFile(snapshot.paths, files, o.draft.url, o.draft.currentValue);
+    if (!path) {
+      reasons.set(o.draft.id, `${o.reason} (We couldn't find the file that renders this page.)`);
+      continue;
+    }
+    byFile.set(path, [...(byFile.get(path) ?? []), o.draft]);
+  }
+
+  const groups = [...byFile.entries()].slice(0, MAX_AI_FILES);
+  const results = await Promise.all(
+    groups.map(async ([path, drafts]) => {
+      let content = files.get(path)!;
+      if (content.length > MAX_PLACEMENT_FILE_CHARS) {
+        for (const d of drafts) reasons.set(d.id, `${path} is too large for AI to edit safely. Add this by hand.`);
+        return null;
+      }
+      try {
+        const result = await placeContentInFile({
+          url: drafts[0].url,
+          path,
+          content,
+          blocks: drafts.map((d) => ({ id: d.id, field: d.field as "answer_summary" | "faq", proposed: d.proposed })),
+        });
+        const placed: string[] = [];
+        for (const d of drafts) {
+          const edits = result.edits.get(d.id) ?? [];
+          const applied = applyInsertEdits(content, edits);
+          if ("error" in applied) {
+            reasons.set(d.id, `AI couldn't place this in ${path} safely (${edits.length ? applied.error : result.note || "no edits"}). Add it by hand.`);
+            continue;
+          }
+          if (!containsFixText(applied.content, d.proposed)) {
+            reasons.set(d.id, `AI's change to ${path} didn't include this text as written, so it was left out. Add it by hand.`);
+            continue;
+          }
+          content = applied.content;
+          placed.push(d.id);
+        }
+        return placed.length ? { path, content, placed } : null;
+      } catch (err) {
+        console.warn(`[github] AI placement failed for ${path}`, err instanceof Error ? err.message : err);
+        for (const d of drafts) reasons.set(d.id, `AI couldn't edit ${path} right now. Add this by hand, or try again later.`);
+        return null;
+      }
+    }),
+  );
+
+  let next = plan;
+  for (const r of results) if (r) next = markPlaced(next, r.path, r.content, r.placed);
+  return {
+    changes: next.changes,
+    outcomes: next.outcomes.map((o) => (o.status === "manual" && reasons.has(o.draft.id) ? { ...o, reason: reasons.get(o.draft.id)! } : o)),
+  };
 }

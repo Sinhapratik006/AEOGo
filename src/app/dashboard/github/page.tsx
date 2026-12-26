@@ -143,9 +143,9 @@ async function GithubSection({ searchParams }: Pick<PageProps<"/dashboard/github
         <ol className="list-decimal space-y-1 pl-5">
           <li>Each audit writes fixes for your site: titles, descriptions, robots.txt, llms.txt, schema and content.</li>
           <li>
-            Click <strong>Open pull request</strong>. CrawlSite.si finds exactly where each fix belongs in your code and opens a
-            pull request from <strong>crawlsite-si[bot]</strong>. Anything it can&apos;t place safely is listed in the pull request for
-            your developer.
+            Click <strong>Open pull request</strong>. CrawlSite.si changes the text where each fix belongs, has AI write new page
+            content into the page&apos;s file, and opens a pull request from <strong>crawlsite-si[bot]</strong>. Anything it
+            can&apos;t place safely is listed in the pull request for your developer.
           </li>
           <li>Your developer reviews and merges. Nothing changes on your site until they do.</li>
           <li>Once it&apos;s merged, the fixes are marked as applied, and with commit checks on, your live site is checked again after the deploy.</li>
@@ -327,8 +327,9 @@ async function PullRequestsCard({
           </div>
         )}
         <p className="text-xs text-ink-500">
-          Titles, descriptions, robots.txt, llms.txt and homepage schema are changed in the code when we can find exactly where they
-          live. New page content, like answer summaries and FAQs, is listed in the pull request for your developer.
+          Titles, descriptions, robots.txt, llms.txt and homepage schema are changed where we find their exact text. AI writes new
+          content, like answer summaries and FAQs, into the page&apos;s own file, and those changes are marked in the pull request.
+          Anything that can&apos;t be placed safely is listed there for your developer.
         </p>
         {prs.length > 0 && (
           <ul className="divide-y divide-ink-100 rounded-lg ring-1 ring-ink-200">

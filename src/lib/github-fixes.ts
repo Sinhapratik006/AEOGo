@@ -29,7 +29,7 @@ export interface FileChange {
 }
 
 export type FixOutcome =
-  | { draft: FixInput; status: "changed"; path: string; summary: string }
+  | { draft: FixInput; status: "changed"; path: string; summary: string; ai?: boolean }
   | { draft: FixInput; status: "manual"; reason: string };
 
 export interface FixPlan {
@@ -431,6 +431,13 @@ export function pullRequestBody(domain: string, plan: FixPlan, dashboardUrl: str
   ];
   if (changed.length) {
     lines.push(`### Changed (${changed.length})`, "");
+    if (changed.some((o) => o.ai)) {
+      lines.push(
+        "> [!NOTE]",
+        "> Changes marked **placed by AI** add new content to your page files. AI was only allowed to insert, never to change existing code, but please check where the content sits, how it looks, and that the site still builds.",
+        "",
+      );
+    }
     for (const o of changed) {
       lines.push(`- **${o.summary}** in \`${o.path}\``);
       if (o.draft.field === "title" || o.draft.field === "description") {
@@ -463,4 +470,126 @@ const FIELD_SUMMARY: Record<DraftField, string> = {
 export function fixBranchName(now: Date): string {
   const iso = now.toISOString();
   return `crawlsite/fixes-${iso.slice(0, 10)}-${iso.slice(11, 13)}${iso.slice(14, 16)}`;
+}
+
+/* ---------- AI content placement helpers ---------- */
+
+const PAGE_EXT = "(tsx|jsx|ts|js|mdx|md|vue|svelte|astro|html?|php|liquid|njk|erb)";
+
+/** Repo path with framework noise removed: src/, route groups and locale segments. */
+function routeKey(path: string): string {
+  return path
+    .replace(/^src\//, "")
+    .replace(/\([^/]+\)\//g, "")
+    .replace(/\[(lang|locale|locales)\]\//g, "")
+    .toLowerCase();
+}
+
+/** Source files that conventionally render a URL path, most likely first. */
+export function pageFileCandidates(paths: string[], url: string): string[] {
+  const route = pagePath(url).replace(/\/+$/, "").replace(/^\//, "").toLowerCase();
+  const r = route ? `${route.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}` : "";
+  const patterns = route
+    ? [
+        new RegExp(`^app/${r}/page\\.${PAGE_EXT}$`),
+        new RegExp(`^pages/${r}(/index)?\\.${PAGE_EXT}$`),
+        new RegExp(`^routes/${r}/\\+page\\.svelte$`),
+        new RegExp(`^(public/|static/|docs/)?${r}(\\.html?|/index\\.html?)$`),
+        new RegExp(`^(content/|_pages/)?${r}(/_?index)?\\.mdx?$`),
+      ]
+    : [
+        new RegExp(`^app/page\\.${PAGE_EXT}$`),
+        new RegExp(`^pages/index\\.${PAGE_EXT}$`),
+        /^routes\/\+page\.svelte$/,
+        /^(public\/|static\/|docs\/)?index\.html?$/,
+        /^(content\/)?_?index\.mdx?$/,
+      ];
+  const visible = paths.filter((p) => !SKIP_DIRS.test(p));
+  const out: string[] = [];
+  for (const pattern of patterns) {
+    for (const p of visible) if (pattern.test(routeKey(p)) && !out.includes(p)) out.push(p);
+  }
+  return out;
+}
+
+function plainText(s: string): string {
+  return s
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\{\s*["'`]\s*["'`]\s*\}/g, " ")
+    .replace(/&(apos|#39|rsquo|lsquo);/g, "'")
+    .replace(/&(quot|ldquo|rdquo);/g, '"')
+    .replace(/&amp;/g, "&")
+    .replace(/&nbsp;/g, " ")
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * The file that renders a page: by framework convention first, else the source file that contains
+ * the most sentences of the page's visible text.
+ */
+export function findPageFile(paths: string[], files: Map<string, string>, url: string, pageText: string | null): string | null {
+  const byRoute = pageFileCandidates(paths, url).find((p) => files.has(p));
+  if (byRoute) return byRoute;
+  if (!pageText) return null;
+  const sentences = pageText
+    .split(/(?<=[.!?])\s+/)
+    .map(plainText)
+    .filter((s) => s.length >= 30 && s.length <= 160)
+    .slice(0, 12);
+  if (!sentences.length) return null;
+  let best: { path: string; hits: number } | null = null;
+  for (const [path, content] of files) {
+    if (!new RegExp(`\\.${PAGE_EXT}$`, "i").test(path)) continue;
+    const text = plainText(content);
+    const hits = sentences.filter((s) => text.includes(s)).length;
+    if (hits && (!best || hits > best.hits)) best = { path, hits };
+  }
+  return best && (best.hits >= 2 || sentences.length === 1) ? best.path : null;
+}
+
+export interface InsertEdit {
+  find: string;
+  replace: string;
+}
+
+/**
+ * Applies insert-only edits: each `find` must appear exactly once and its `replace` must keep it,
+ * so existing code can never be removed or changed. Returns the new content, or why it was refused.
+ */
+export function applyInsertEdits(content: string, edits: InsertEdit[]): { content: string } | { error: string } {
+  if (!edits.length) return { error: "no edits" };
+  let next = content;
+  for (const edit of edits) {
+    if (!edit.find || edit.find.length < 3) return { error: "an edit had nothing to anchor to" };
+    if (!edit.replace.includes(edit.find)) return { error: "an edit would have removed existing code" };
+    if (edit.replace.length === edit.find.length) return { error: "an edit added nothing" };
+    const count = countOccurrences(next, edit.find);
+    if (count !== 1) return { error: count === 0 ? "an edit's anchor wasn't found in the file" : "an edit's anchor wasn't unique" };
+    next = next.replace(edit.find, () => edit.replace);
+  }
+  return { content: next };
+}
+
+/** Whether the new file shows the fix's visible text (its first words), so the content really went in. */
+export function containsFixText(content: string, proposed: string): boolean {
+  const html = proposed.replace(/<script[\s\S]*?<\/script>/gi, "");
+  const words = plainText(html).replace(/^frequently asked questions\s*/, "").split(" ").slice(0, 8).join(" ");
+  return words.length > 0 && plainText(content).includes(words);
+}
+
+/** Turns manual outcomes into AI-placed changes, after the AI's edits were applied to `path`. */
+export function markPlaced(plan: FixPlan, path: string, content: string, draftIds: string[], created = false): FixPlan {
+  const changes = plan.changes.some((c) => c.path === path)
+    ? plan.changes.map((c) => (c.path === path ? { ...c, content } : c))
+    : [...plan.changes, { path, content, created }];
+  const outcomes = plan.outcomes.map((o): FixOutcome => {
+    if (o.status !== "manual" || !draftIds.includes(o.draft.id)) return o;
+    const label = o.draft.field === "faq" ? "FAQ section" : "Answer-first summary";
+    return { draft: o.draft, status: "changed", path, summary: `${label} on ${pagePath(o.draft.url)} (placed by AI)`, ai: true };
+  });
+  return { changes, outcomes };
 }

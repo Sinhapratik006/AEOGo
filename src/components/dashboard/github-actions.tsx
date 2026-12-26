@@ -53,20 +53,51 @@ export function RepoPicker({ websiteId, repos, current }: { websiteId: string; r
   );
 }
 
+type ManualItem = { field: string; url: string; reason: string };
+
+const FIELD_LABEL: Record<string, string> = {
+  title: "Title",
+  description: "Meta description",
+  llms_txt: "llms.txt",
+  robots_txt: "robots.txt",
+  jsonld: "Schema markup",
+  answer_summary: "Answer-first summary",
+  faq: "FAQ section",
+};
+
+function pathOf(url: string): string {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return url;
+  }
+}
+
 export function OpenPullRequestButton({ websiteId, fixCount }: { websiteId: string; fixCount: number }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<{ message: string; url?: string } | null>(null);
   const [result, setResult] = useState<string | null>(null);
+  const [manualItems, setManualItems] = useState<ManualItem[]>([]);
+  const [opened, setOpened] = useState(false);
 
   async function open() {
     setPending(true);
     setError(null);
     setResult(null);
+    setManualItems([]);
     try {
-      const res = await api<{ opened: boolean; url?: string; number?: number; changed?: number; manual: number; message?: string }>(
-        `/api/websites/${websiteId}/github/pull-request`,
-      );
+      const res = await api<{
+        opened: boolean;
+        url?: string;
+        number?: number;
+        changed?: number;
+        manual: number;
+        manualItems?: ManualItem[];
+        message?: string;
+      }>(`/api/websites/${websiteId}/github/pull-request`);
+      setOpened(res.opened);
+      setManualItems(res.opened ? [] : (res.manualItems ?? []));
       if (res.opened && res.url) {
         setResult(
           `Opened pull request #${res.number} with ${res.changed} change${res.changed === 1 ? "" : "s"}` +
@@ -91,11 +122,30 @@ export function OpenPullRequestButton({ websiteId, fixCount }: { websiteId: stri
         {pending && <Spinner />}
         {pending ? "Opening pull request…" : `Open pull request with ${fixCount} fix${fixCount === 1 ? "" : "es"}`}
       </button>
-      {pending && <p className="text-xs text-ink-500">Reading your repository and preparing the changes. This can take up to a minute.</p>}
+      {pending && (
+        <p className="text-xs text-ink-500">Reading your repository, and having AI place new content in your pages. This can take up to two minutes.</p>
+      )}
       {result && (
-        <p role="status" className="animate-fade-up text-sm text-emerald-600">
+        <p role="status" className={cn("animate-fade-up text-sm", opened ? "text-emerald-600" : "text-amber-700")}>
           {result}
         </p>
+      )}
+      {manualItems.length > 0 && (
+        <div className="animate-fade-up rounded-lg bg-ink-50 p-3 text-sm ring-1 ring-ink-200">
+          <p className="font-medium text-ink-800">To do by hand ({manualItems.length})</p>
+          <ul className="mt-2 space-y-2">
+            {manualItems.map((item, i) => (
+              <li key={`${item.url}-${item.field}-${i}`}>
+                <span className="font-medium text-ink-900">{FIELD_LABEL[item.field] ?? item.field}</span>
+                <span className="text-ink-500"> · {pathOf(item.url)}</span>
+                <p className="text-ink-600">{item.reason}</p>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-ink-500">
+            The text for each one is on the website&apos;s All fixes tab, ready to copy.
+          </p>
+        </div>
       )}
       {error && (
         <p role="alert" className="text-sm text-rose-600">

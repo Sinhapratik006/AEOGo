@@ -5,7 +5,8 @@ import { GithubError } from "@/lib/server/github-app";
 import { listPullRequests, openFixPullRequest, syncPullRequests } from "@/lib/server/github-pr";
 import { getOwnedWebsite } from "@/lib/server/websites";
 
-export const maxDuration = 120;
+// Downloading the repo and AI placement of page content can take a while.
+export const maxDuration = 300;
 
 /** Opens a pull request with the website's current fixes. */
 export const POST = withApi(async (req: Request, ctx: RouteContext<"/api/websites/[id]/github/pull-request">) => {
@@ -25,11 +26,20 @@ export const POST = withApi(async (req: Request, ctx: RouteContext<"/api/website
 
   try {
     const result = await openFixPullRequest(site);
-    const manual = result.outcomes.filter((o) => o.status === "manual").length;
+    const manualItems = result.outcomes
+      .filter((o) => o.status === "manual")
+      .map((o) => ({ field: o.draft.field, url: o.draft.url, reason: o.reason }));
+    const manual = manualItems.length;
     if (!result.opened) {
-      return ok({ opened: false, manual, message: "None of the fixes could be placed in your code automatically. They're all listed below to do by hand." });
+      return ok({
+        opened: false,
+        manual,
+        manualItems,
+        message:
+          "No pull request was opened: none of these fixes could be placed in your code safely, and GitHub needs at least one changed file.",
+      });
     }
-    return ok({ opened: true, url: result.pr.url, number: result.pr.number, changed: result.pr.changed, manual }, 201);
+    return ok({ opened: true, url: result.pr.url, number: result.pr.number, changed: result.pr.changed, manual, manualItems }, 201);
   } catch (err) {
     if (err instanceof GithubError) throw new HttpError(err.status === 503 ? 503 : 502, "GITHUB_ERROR", err.message);
     throw err;

@@ -1,7 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { gzipSync } from "node:zlib";
-import { fixBranchName, planFixes, pullRequestBody, readTarball, titleCores, type FixInput, type RepoSnapshot } from "../src/lib/github-fixes";
+import {
+  applyInsertEdits,
+  containsFixText,
+  findPageFile,
+  fixBranchName,
+  markPlaced,
+  pageFileCandidates,
+  planFixes,
+  pullRequestBody,
+  readTarball,
+  titleCores,
+  type FixInput,
+  type RepoSnapshot,
+} from "../src/lib/github-fixes";
 
 /** A minimal ustar archive, laid out like GitHub's (one top-level folder plus a pax global header). */
 function tarball(files: Record<string, string>): Buffer {
@@ -122,4 +135,49 @@ test("content fixes go in the pull request description", () => {
   assert.match(body, /### To do by hand \(1\)/);
   assert.match(body, /````\nQ\? ```A```\n````/);
   assert.equal(fixBranchName(new Date("2026-12-26T14:05:09Z")), "crawlsite/fixes-2026-12-26-1405");
+});
+
+
+test("finds the file that renders a page across frameworks", () => {
+  const paths = ["src/app/(marketing)/terms/page.tsx", "src/app/page.tsx", "pages/about.vue", "src/routes/blog/+page.svelte", "docs/faq.html", "content/team.md"];
+  assert.deepEqual(pageFileCandidates(paths, "https://ex.com/terms"), ["src/app/(marketing)/terms/page.tsx"]);
+  assert.deepEqual(pageFileCandidates(paths, "https://ex.com/"), ["src/app/page.tsx"]);
+  assert.deepEqual(pageFileCandidates(paths, "https://ex.com/about/"), ["pages/about.vue"]);
+  assert.deepEqual(pageFileCandidates(paths, "https://ex.com/blog"), ["src/routes/blog/+page.svelte"]);
+  assert.deepEqual(pageFileCandidates(paths, "https://ex.com/faq"), ["docs/faq.html"]);
+  assert.deepEqual(pageFileCandidates(paths, "https://ex.com/team"), ["content/team.md"]);
+});
+
+test("falls back to the file containing the page's text", () => {
+  const files = new Map([
+    ["components/Pricing.tsx", "<p>We don&apos;t charge setup fees for any plan at all.</p><p>Every plan includes unlimited seats for your whole team.</p>"],
+    ["components/Other.tsx", "<p>Something else entirely, nothing to see here.</p>"],
+  ]);
+  const text = "Pricing. We don't charge setup fees for any plan at all. Every plan includes unlimited seats for your whole team.";
+  assert.equal(findPageFile([...files.keys()], files, "https://ex.com/plans/[x]", text), "components/Pricing.tsx");
+  assert.equal(findPageFile([...files.keys()], files, "https://ex.com/nope", "Short."), null);
+});
+
+test("AI edits may only insert, at a unique anchor", () => {
+  const file = "<h1>Terms</h1>\n<p>Intro</p>\n";
+  assert.deepEqual(applyInsertEdits(file, [{ find: "<h1>Terms</h1>", replace: "<h1>Terms</h1>\n<p>Summary</p>" }]), {
+    content: "<h1>Terms</h1>\n<p>Summary</p>\n<p>Intro</p>\n",
+  });
+  assert.ok("error" in applyInsertEdits(file, [{ find: "<p>Intro</p>", replace: "<p>Changed</p>" }]));
+  assert.ok("error" in applyInsertEdits("<p>a</p><p>a</p>", [{ find: "<p>a</p>", replace: "<p>a</p><p>b</p>" }]));
+  assert.ok("error" in applyInsertEdits(file, [{ find: "missing", replace: "missing more" }]));
+  assert.ok("error" in applyInsertEdits(file, []));
+});
+
+test("checks the fix's text really went in, and marks it placed by AI", () => {
+  const faq = '<section class="faq">\n  <h2>Frequently asked questions</h2>\n  <h3>Can I cancel?</h3>\n  <p>Yes, any time.</p>\n</section>\n<script type="application/ld+json">{}</script>';
+  assert.ok(containsFixText("<h2>Frequently asked questions</h2><h3>Can I cancel?</h3><p>Yes, any time.</p>", faq));
+  assert.ok(!containsFixText("<h3>Something else</h3>", faq));
+  assert.ok(containsFixText("<p>We don&apos;t sell data.</p>", "We don't sell data."));
+
+  const draft = { id: "x", field: "faq" as const, url: "https://ex.com/terms", currentValue: null, proposed: faq };
+  const plan = markPlaced({ changes: [], outcomes: [{ draft, status: "manual", reason: "r" }] }, "app/terms/page.tsx", "new", ["x"]);
+  assert.deepEqual(plan.changes, [{ path: "app/terms/page.tsx", content: "new", created: false }]);
+  assert.equal(plan.outcomes[0].status, "changed");
+  assert.match(pullRequestBody("ex.com", plan, "https://d"), /placed by AI/);
 });
