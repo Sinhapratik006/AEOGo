@@ -72,7 +72,7 @@ export async function placeContentInFile(input: {
   const res = await ask({
     system: PROMPT,
     user: `Page URL: ${input.url}\nFile: ${input.path}\n\n<file>\n${input.content}\n</file>\n\nContent to add:\n\n${blocks}`,
-    maxTokens: 6000,
+    maxTokens: 16000,
     effort: "medium",
     schema: { name: "content_placement", schema: SCHEMA },
   });

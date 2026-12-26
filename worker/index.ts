@@ -53,6 +53,7 @@ async function main() {
   const { envInt } = await import("../src/lib/env");
   const { scheduleCommitAudits } = await import("../src/lib/commit-audits");
   const { aiEnabled, aiModel, aiProvider } = await import("../src/lib/aeo/ai-drafts");
+  const { runPullRequestJob } = await import("../src/lib/server/github-pr");
 
   const db = getDb();
   const concurrency = Math.max(1, envInt("WORKER_CONCURRENCY", 2));
@@ -82,6 +83,23 @@ async function main() {
         order by case w.plan when 'pro' then 0 when 'growth' then 1 else 2 end, a.queued_at
         limit 1
         for update of a skip locked
+      )
+      returning id
+    `);
+    return result.rows[0]?.id ?? null;
+  }
+
+  /** Claims the oldest queued GitHub pull request job (opened as crawlsite-si[bot]). */
+  async function claimNextPullRequest(): Promise<string | null> {
+    const result = await db.execute<{ id: string }>(sql`
+      update github_pull_requests
+      set state = 'running', started_at = now(), updated_at = now(), error = null
+      where id = (
+        select id from github_pull_requests
+        where state = 'queued'
+        order by created_at
+        limit 1
+        for update skip locked
       )
       returning id
     `);
@@ -124,6 +142,13 @@ async function main() {
     for (const row of failed.rows) {
       await db.execute(sql`update websites set next_audit_at = now() + interval '6 hours' where id = ${row.website_id}`);
     }
+    // Pull request jobs take a minute or two; one still "running" after 15 was interrupted.
+    const stalePrs = await db.execute(sql`
+      update github_pull_requests
+      set state = 'failed', error = 'Preparing the pull request was interrupted. Please try again.', updated_at = now()
+      where state = 'running' and started_at < now() - interval '15 minutes'
+    `);
+    if (stalePrs.rowCount) console.log(`[worker] failed ${stalePrs.rowCount} interrupted pull request job(s)`);
     if (requeued.rowCount || failed.rowCount) {
       console.log(`[worker] recovered stale audits: requeued=${requeued.rowCount ?? 0}, failed=${failed.rowCount ?? 0}`);
     }
@@ -167,6 +192,7 @@ async function main() {
   process.on("SIGINT", () => shutdown("SIGINT"));
   process.on("SIGTERM", () => shutdown("SIGTERM"));
 
+  let prJob: { id: string; done: Promise<void> } | null = null;
   let lastSchedule = 0;
   let lastRecovery = 0;
   let lastCleanup = 0;
@@ -197,6 +223,22 @@ async function main() {
           .finally(() => running.delete(job));
         running.add(job);
       }
+      // One pull request job at a time, alongside audits.
+      if (!prJob && !shuttingDown) {
+        const prId = await claimNextPullRequest();
+        if (prId) {
+          console.log(`[worker] preparing pull request ${prId}`);
+          prJob = {
+            id: prId,
+            done: runPullRequestJob(prId)
+              .then(() => console.log(`[worker] finished pull request ${prId}`))
+              .catch((err) => console.error(`[worker] pull request ${prId} crashed`, err))
+              .finally(() => {
+                prJob = null;
+              }),
+          };
+        }
+      }
     } catch (err) {
       console.error("[worker] loop error", err);
     }
@@ -204,7 +246,12 @@ async function main() {
   }
 
   // Give in-flight audits a moment, then hand unfinished ones back to the queue.
-  await Promise.race([Promise.allSettled([...running]), sleep(20_000)]);
+  await Promise.race([Promise.allSettled([...running, ...(prJob ? [prJob.done] : [])]), sleep(20_000)]);
+  const unfinishedPr = prJob as { id: string } | null;
+  if (unfinishedPr) {
+    await db.execute(sql`update github_pull_requests set state = 'queued', started_at = null where id = ${unfinishedPr.id} and state = 'running'`);
+    console.log(`[worker] released pull request ${unfinishedPr.id} back to the queue`);
+  }
   if (running.size > 0) {
     await db.execute(sql`
       update audits set status = 'queued', worker_id = null, progress = 'Retrying after a restart'

@@ -410,6 +410,9 @@ export const messages = pgTable(
   ],
 );
 
+/** queued/running: the worker's job. open/merged/closed: the pull request. failed/empty: nothing opened. */
+export type GithubPullRequestState = "queued" | "running" | "open" | "merged" | "closed" | "failed" | "empty";
+
 /** GitHub App installations each user has proved they can access (checked with their GitHub login). */
 export const githubConnections = pgTable("github_connections", {
   userId: uuid("user_id")
@@ -421,7 +424,10 @@ export const githubConnections = pgTable("github_connections", {
   updatedAt: tstz("updated_at").notNull().defaultNow(),
 });
 
-/** Pull requests CrawlSite.si opened with a website's fixes. */
+/**
+ * Pull request jobs: queued from the dashboard, run by the worker (as crawlsite-si[bot]), and the
+ * pull request they opened. Number, URL and branch are set once it's open.
+ */
 export const githubPullRequests = pgTable(
   "github_pull_requests",
   {
@@ -430,14 +436,18 @@ export const githubPullRequests = pgTable(
       .notNull()
       .references(() => websites.id, { onDelete: "cascade" }),
     repo: text("repo").notNull(),
-    number: integer("number").notNull(),
-    url: text("url").notNull(),
-    branch: text("branch").notNull(),
+    number: integer("number"),
+    url: text("url"),
+    branch: text("branch"),
     /** Fixes the pull request changes; marked applied once it's merged. */
     draftIds: jsonb("draft_ids").$type<string[]>().notNull().default([]),
-    changed: integer("changed").notNull(),
-    manual: integer("manual").notNull(),
-    state: text("state").$type<"open" | "merged" | "closed">().notNull().default("open"),
+    changed: integer("changed").notNull().default(0),
+    manual: integer("manual").notNull().default(0),
+    /** Fixes left for the developer, and why. */
+    manualItems: jsonb("manual_items").$type<Array<{ field: string; url: string; reason: string }>>().notNull().default([]),
+    state: text("state").$type<GithubPullRequestState>().notNull().default("queued"),
+    error: text("error"),
+    startedAt: tstz("started_at"),
     createdAt: tstz("created_at").notNull().defaultNow(),
     updatedAt: tstz("updated_at").notNull().defaultNow(),
   },

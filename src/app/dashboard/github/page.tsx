@@ -9,7 +9,9 @@ import {
   OpenPullRequestButton,
   RepoPicker,
 } from "@/components/dashboard/github-actions";
+import { AutoRefresh } from "@/components/dashboard/auto-refresh";
 import { RepoConnection } from "@/components/dashboard/repo-connection";
+import { Spinner } from "@/components/form";
 import { Badge, buttonClasses, Card, cn, EmptyState, Notice, PageHeader, Skeleton } from "@/components/ui";
 import { getDb } from "@/db";
 import { audits, githubConnections, repoCommits, websites, type GithubConnection, type Website } from "@/db/schema";
@@ -30,7 +32,46 @@ const ERRORS: Record<string, string> = {
   github: "GitHub didn't respond as expected. Please try again in a moment.",
 };
 
-const STATE_TONE = { open: "blue", merged: "green", closed: "gray" } as const;
+const STATE_TONE = {
+  queued: "gray",
+  running: "blue",
+  open: "blue",
+  merged: "green",
+  closed: "gray",
+  failed: "red",
+  empty: "amber",
+} as const;
+
+const FIELD_LABEL: Record<string, string> = {
+  title: "Title",
+  description: "Meta description",
+  llms_txt: "llms.txt",
+  robots_txt: "robots.txt",
+  jsonld: "Schema markup",
+  answer_summary: "Answer-first summary",
+  faq: "FAQ section",
+};
+
+function ManualList({ items }: { items: Array<{ field: string; url: string; reason: string }> }) {
+  if (!items.length) return null;
+  return (
+    <ul className="mt-2 space-y-2">
+      {items.map((item, i) => {
+        let path = item.url;
+        try {
+          path = new URL(item.url).pathname;
+        } catch {}
+        return (
+          <li key={`${item.url}-${item.field}-${i}`}>
+            <span className="font-medium text-ink-900">{FIELD_LABEL[item.field] ?? item.field}</span>
+            <span className="text-ink-500"> · {path}</span>
+            <p className="text-ink-600">{item.reason}</p>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 type Query = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : undefined);
@@ -291,6 +332,9 @@ async function PullRequestsCard({
   } else {
     const [fixes, prs] = await Promise.all([pendingFixes(site.id), listPullRequests(site.id).then((list) => syncPullRequests(site, list))]);
     const open = prs.find((p) => p.state === "open");
+    const busy = prs.find((p) => p.state === "queued" || p.state === "running");
+    const latest = prs[0];
+    const opened = prs.filter((p) => p.number !== null && p.url);
     body = (
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-600">
@@ -305,17 +349,40 @@ async function PullRequestsCard({
           </Link>
           <DisconnectRepoButton websiteId={site.id} />
         </div>
-        {open ? (
+        {busy ? (
+          <div className="flex items-start gap-3 rounded-lg bg-aurora-50 p-3 text-sm text-aurora-900 ring-1 ring-aurora-200" role="status">
+            <Spinner />
+            <div>
+              <p className="font-medium">
+                crawlsite-si[bot] is {busy.state === "queued" ? "about to start" : "preparing your pull request"}…
+              </p>
+              <p className="mt-0.5 text-aurora-800">
+                It&apos;s reading {site.githubRepo}, changing the code and having AI place new content. This usually takes one to two
+                minutes. You can leave this page.
+              </p>
+            </div>
+            <AutoRefresh intervalMs={4000} />
+          </div>
+        ) : open ? (
           <p className="text-sm text-ink-700">
             Pull request{" "}
-            <a href={open.url} target="_blank" rel="noopener noreferrer" className="font-medium text-aurora-600 hover:underline">
+            <a href={open.url ?? undefined} target="_blank" rel="noopener noreferrer" className="font-medium text-aurora-600 hover:underline">
               #{open.number}
             </a>{" "}
             is waiting for review. Merge or close it to open the next one.
           </p>
         ) : (
-          <div className="space-y-2">
-            <OpenPullRequestButton websiteId={site.id} fixCount={fixes.length} />
+          <div className="space-y-3">
+            {latest?.state === "failed" && <Notice tone="red" title={latest.error ?? "The last pull request couldn't be prepared."} />}
+            {latest?.state === "empty" && (
+              <div className="rounded-lg bg-ink-50 p-3 text-sm ring-1 ring-ink-200">
+                <p className="font-medium text-ink-800">
+                  The last run opened no pull request: none of the fixes could be placed in your code safely.
+                </p>
+                <ManualList items={latest.manualItems} />
+              </div>
+            )}
+            <OpenPullRequestButton websiteId={site.id} fixCount={fixes.length} retry={latest?.state === "failed" || latest?.state === "empty"} />
             {fixes.length > 0 && (
               <p className="text-xs text-ink-500">
                 {fixes.length} unapplied fix{fixes.length === 1 ? "" : "es"} from the latest audits.{" "}
@@ -331,11 +398,11 @@ async function PullRequestsCard({
           content, like answer summaries and FAQs, into the page&apos;s own file, and those changes are marked in the pull request.
           Anything that can&apos;t be placed safely is listed there for your developer.
         </p>
-        {prs.length > 0 && (
+        {opened.length > 0 && (
           <ul className="divide-y divide-ink-100 rounded-lg ring-1 ring-ink-200">
-            {prs.map((p) => (
+            {opened.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
-                <a href={p.url} target="_blank" rel="noopener noreferrer" className="font-medium text-aurora-600 hover:underline">
+                <a href={p.url ?? undefined} target="_blank" rel="noopener noreferrer" className="font-medium text-aurora-600 hover:underline">
                   #{p.number} · {p.changed} change{p.changed === 1 ? "" : "s"}
                   {p.manual ? `, ${p.manual} by hand` : ""}
                 </a>

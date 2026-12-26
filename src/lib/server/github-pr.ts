@@ -1,7 +1,7 @@
-import "server-only";
+// No "server-only" import: the worker runs pull request jobs as crawlsite-si[bot].
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { getDb } from "@/db";
-import { drafts, githubPullRequests, type GithubPullRequest, type Website } from "@/db/schema";
+import { drafts, githubPullRequests, websites, type GithubPullRequest, type Website } from "@/db/schema";
 import { appUrl } from "../env";
 import { aiEnabled } from "../aeo/ai-provider";
 import { MAX_PLACEMENT_FILE_CHARS, placeContentInFile } from "../aeo/code-placement";
@@ -60,7 +60,7 @@ async function downloadTarball(token: string, repo: string, sha: string): Promis
 }
 
 export type PullRequestResult =
-  | { opened: true; pr: GithubPullRequest; outcomes: FixOutcome[] }
+  | { opened: true; number: number; url: string; branch: string; outcomes: FixOutcome[] }
   | { opened: false; outcomes: FixOutcome[] };
 
 /**
@@ -123,20 +123,56 @@ export async function openFixPullRequest(site: Website): Promise<PullRequestResu
     },
   });
 
-  const [row] = await getDb()
-    .insert(githubPullRequests)
-    .values({
-      websiteId: site.id,
-      repo,
-      number: pr.number,
-      url: pr.html_url,
-      branch,
-      draftIds: plan.outcomes.filter((o) => o.status === "changed").map((o) => o.draft.id),
-      changed: changedCount,
-      manual: plan.outcomes.length - changedCount,
-    })
-    .returning();
-  return { opened: true, pr: row, outcomes: plan.outcomes };
+  return { opened: true, number: pr.number, url: pr.html_url, branch, outcomes: plan.outcomes };
+}
+
+const manualItemsOf = (outcomes: FixOutcome[]) =>
+  outcomes.flatMap((o) => (o.status === "manual" ? [{ field: o.draft.field, url: o.draft.url, reason: o.reason }] : []));
+
+/** Queues a pull request for the worker to prepare and open. */
+export async function queuePullRequest(site: Website): Promise<GithubPullRequest> {
+  if (!site.githubRepo) throw new GithubError("Choose a repository first.", 409);
+  const [row] = await getDb().insert(githubPullRequests).values({ websiteId: site.id, repo: site.githubRepo, state: "queued" }).returning();
+  return row;
+}
+
+/**
+ * Runs one queued job (called by the worker once it has claimed it): prepares the changes and opens
+ * the pull request, then records the outcome on the job's row.
+ */
+export async function runPullRequestJob(jobId: string): Promise<void> {
+  const db = getDb();
+  const [job] = await db.select().from(githubPullRequests).where(eq(githubPullRequests.id, jobId));
+  if (!job) return;
+  const [site] = await db.select().from(websites).where(eq(websites.id, job.websiteId));
+  const finish = (values: Partial<typeof githubPullRequests.$inferInsert>) =>
+    db.update(githubPullRequests).set({ ...values, updatedAt: new Date() }).where(eq(githubPullRequests.id, jobId));
+  try {
+    if (!site) throw new GithubError("This website no longer exists.", 404);
+    const result = await openFixPullRequest(site);
+    const manualItems = manualItemsOf(result.outcomes);
+    const changedIds = result.outcomes.filter((o) => o.status === "changed").map((o) => o.draft.id);
+    if (!result.opened) {
+      await finish({ state: "empty", manual: manualItems.length, manualItems });
+      return;
+    }
+    await finish({
+      state: "open",
+      repo: site.githubRepo ?? job.repo,
+      number: result.number,
+      url: result.url,
+      branch: result.branch,
+      draftIds: changedIds,
+      changed: changedIds.length,
+      manual: manualItems.length,
+      manualItems,
+      error: null,
+    });
+  } catch (err) {
+    const message = err instanceof GithubError ? err.message : "Something went wrong while preparing the pull request. Please try again.";
+    if (!(err instanceof GithubError)) console.error(`[github] pull request job ${jobId} crashed`, err);
+    await finish({ state: "failed", error: message });
+  }
 }
 
 export async function listPullRequests(websiteId: string, limit = 5): Promise<GithubPullRequest[]> {
@@ -153,7 +189,7 @@ export async function listPullRequests(websiteId: string, limit = 5): Promise<Gi
  * next audit can confirm them. Failures leave the stored state as it was.
  */
 export async function syncPullRequests(site: Website, prs: GithubPullRequest[]): Promise<GithubPullRequest[]> {
-  const open = prs.filter((p) => p.state === "open");
+  const open = prs.filter((p) => p.state === "open" && p.number !== null);
   if (!open.length || !site.githubInstallationId) return prs;
   const db = getDb();
   const updated = new Map<string, GithubPullRequest>();
@@ -215,11 +251,16 @@ export async function placeContentWithAi(plan: FixPlan, snapshot: RepoSnapshot):
         return null;
       }
       try {
-        const result = await placeContentInFile({
+        const input = {
           url: drafts[0].url,
           path,
           content,
           blocks: drafts.map((d) => ({ id: d.id, field: d.field as "answer_summary" | "faq", proposed: d.proposed })),
+        };
+        // One retry: model calls occasionally fail or return cut-off output.
+        const result = await placeContentInFile(input).catch((err) => {
+          console.warn(`[github] AI placement for ${path} failed once, retrying`, err instanceof Error ? err.message : err);
+          return placeContentInFile(input);
         });
         const placed: string[] = [];
         for (const d of drafts) {
@@ -239,7 +280,8 @@ export async function placeContentWithAi(plan: FixPlan, snapshot: RepoSnapshot):
         return placed.length ? { path, content, placed } : null;
       } catch (err) {
         console.warn(`[github] AI placement failed for ${path}`, err instanceof Error ? err.message : err);
-        for (const d of drafts) reasons.set(d.id, `AI couldn't edit ${path} right now. Add this by hand, or try again later.`);
+        const detail = err instanceof Error ? err.message.split("\n")[0].slice(0, 160) : "unknown error";
+        for (const d of drafts) reasons.set(d.id, `AI couldn't edit ${path} (${detail}). Add this by hand, or try again later.`);
         return null;
       }
     }),

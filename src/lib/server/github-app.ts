@@ -1,4 +1,4 @@
-import "server-only";
+// No "server-only" import: the worker uses this to act as crawlsite-si[bot].
 import { createPrivateKey, sign } from "node:crypto";
 
 /*
