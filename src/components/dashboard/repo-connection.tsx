@@ -57,12 +57,12 @@ export function RepoConnection({
     <Card className="space-y-4 p-5 text-sm">
       <div>
         <h2 className="text-lg font-semibold text-ink-900">
-          {repoName ? `Connected to ${repoName}` : "Check every commit"}
+          {repoName ? `Checking every push to ${repoName}` : "Check every commit"}
         </h2>
         <p className="mt-1 text-ink-600">
           {repoName
-            ? "When you push to your main branch, we wait for your site to deploy, check the live pages and list the fixes below."
-            : "Connect your website's GitHub repo. After each push to your main branch we check your live site and list the AEO, SEO and GEO fixes it needs. We never see your code, only the commit titles."}
+            ? "When you push to your main branch, we wait for your site to deploy, check the live pages and list the fixes it needs."
+            : "Connect your website's GitHub repo. After each push to your main branch we check your live site and list the AEO, SEO and GEO fixes it needs. This webhook only sends us commit titles, never your code."}
         </p>
       </div>
 
@@ -89,7 +89,7 @@ export function RepoConnection({
       <div className="flex flex-wrap items-center gap-3">
         {!secret ? (
           <button type="button" disabled={pending} onClick={() => send("POST")} className={buttonClasses("primary", "sm")}>
-            {pending && <Spinner />} Connect GitHub repo
+            {pending && <Spinner />} Set up commit checks
           </button>
         ) : (
           <>

@@ -11,6 +11,18 @@ const API = "https://api.github.com";
 const UA = "CrawlSite.si";
 
 export const GITHUB_STATE_COOKIE = "github_app_state";
+/** The dashboard's GitHub section. */
+export const GITHUB_SECTION = "/dashboard/github";
+
+/** Only the GitHub section (optionally with a website picked) is a valid place to come back to. */
+export function safeGithubReturn(value: unknown): string {
+  if (typeof value !== "string") return GITHUB_SECTION;
+  return /^\/dashboard\/github\?site=[0-9a-f-]{36}$/i.test(value) ? value : GITHUB_SECTION;
+}
+
+export function withParam(path: string, param: string): string {
+  return `${path}${path.includes("?") ? "&" : "?"}${param}`;
+}
 
 export interface GithubAppConfig {
   appId: string;

@@ -2,6 +2,7 @@
 export const DASHBOARD_LINKS = [
   { href: "/dashboard", label: "Websites" },
   { href: "/dashboard/seo-analytics", label: "SEO analytics" },
+  { href: "/dashboard/github", label: "GitHub" },
   { href: "/dashboard/messages", label: "Messages" },
   { href: "/dashboard/billing", label: "Billing" },
   { href: "/dashboard/settings", label: "Settings" },

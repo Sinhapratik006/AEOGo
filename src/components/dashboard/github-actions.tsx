@@ -130,3 +130,28 @@ export function DisconnectRepoButton({ websiteId, className }: { websiteId: stri
     </button>
   );
 }
+
+export function DisconnectGithubButton() {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  async function disconnect() {
+    if (
+      !window.confirm(
+        "Disconnect GitHub from CrawlSite.si? Pull requests stop for all your websites. To remove the app's access completely, also uninstall CrawlSite.si in your GitHub settings under Applications.",
+      )
+    )
+      return;
+    setPending(true);
+    try {
+      await api("/api/github/connection", { method: "DELETE" });
+      router.refresh();
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <button type="button" onClick={disconnect} disabled={pending} className={buttonClasses("secondary", "sm")}>
+      {pending && <Spinner />} Disconnect GitHub
+    </button>
+  );
+}

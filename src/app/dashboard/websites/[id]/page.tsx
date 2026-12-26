@@ -23,7 +23,7 @@ import { sharedSeatOwner } from "@/lib/billing";
 import { peekRateLimit } from "@/lib/rate-limit";
 import { requireUser } from "@/lib/server/auth";
 import { ChecksTab, FixesTab, HistoryTab, PagesTab, ScoreCards, StatusBanner, VisibilityTab } from "./sections";
-import { GithubCard } from "./github-card";
+import { GithubLink } from "./github-link";
 import { GrowthTab } from "./growth-tab";
 import { ProgressTab } from "./progress-tab";
 import { TimelineTab } from "./timeline-tab";
@@ -271,20 +271,11 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
             {tab === "vision" && <VisionTab site={site} audit={latestCompleted} />}
             {tab === "visibility" && <VisibilityTab audit={latestCompleted} previous={previousCompleted} canCompare={plan.maxCompetitors > 0} />}
             {tab === "progress" && <ProgressTab site={site} audit={latestCompleted} previous={previousCompleted} />}
-            {tab === "timeline" && <TimelineTab site={site} />}
+            {tab === "timeline" && <TimelineTab site={site} isAdmin={user.isAdmin} />}
             {tab === "tracking" && <TrackingTab site={site} audit={latestCompleted} />}
             {tab === "fixes" && (
               <div className="space-y-6">
-                <GithubCard
-                  site={site}
-                  userId={user.id}
-                  isAdmin={user.isAdmin}
-                  query={{
-                    github: typeof query.github === "string" ? query.github : undefined,
-                    github_error: typeof query.github_error === "string" ? query.github_error : undefined,
-                    change_repo: typeof query.change_repo === "string" ? query.change_repo : undefined,
-                  }}
-                />
+                <GithubLink site={site} isAdmin={user.isAdmin} about="fixes" />
                 <FixesTab websiteId={site.id} hasCompletedAudit />
               </div>
             )}

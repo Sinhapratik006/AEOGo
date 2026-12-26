@@ -1,15 +1,14 @@
 import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import Link from "next/link";
-import { RepoConnection } from "@/components/dashboard/repo-connection";
 import { Badge, Card, EmptyState, Notice, SeverityBadge } from "@/components/ui";
 import { getDb } from "@/db";
 import { audits, repoCommits, type Audit, type RepoCommit, type Website } from "@/db/schema";
 import type { FixItem, FixList } from "@/lib/aeo/fix-list";
 import { issueInfo } from "@/lib/aeo/issues";
 import { PILLARS } from "@/lib/aeo/scoring";
-import { appUrl } from "@/lib/env";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { PLANS } from "@/lib/plans";
+import { GithubLink } from "./github-link";
 
 const MAX_AUDITS = 100;
 
@@ -127,7 +126,7 @@ function AuditEntry({ audit, commits, open }: { audit: TimelineAudit; commits: R
 }
 
 /** Dated list of the fixes each audit asked for, with the commits that led to it. */
-export async function TimelineTab({ site }: { site: Website }) {
+export async function TimelineTab({ site, isAdmin }: { site: Website; isAdmin: boolean }) {
   const db = getDb();
   // Audits with neither commits nor a fix list have nothing to show here; History lists them.
   const shown: TimelineAudit[] = await db
@@ -161,20 +160,12 @@ export async function TimelineTab({ site }: { site: Website }) {
 
   const byDate = Map.groupBy(shown, (a) => formatDate(a.finishedAt ?? a.queuedAt));
   const latest = shown.find((a) => a.fixList);
-  const base = appUrl();
   const perDay = PLANS[site.plan].commitAuditsPerDay;
 
   return (
     <div className="space-y-8">
       {perDay > 0 ? (
-        <RepoConnection
-          websiteId={site.id}
-          webhookUrl={`${base}/api/webhooks/github/${site.id}`}
-          secret={site.repoSecret}
-          repoName={site.repoName}
-          deployMinutes={site.repoDeployMinutes}
-          localOnly={/^https?:\/\/(localhost|127\.|\[::1\])/.test(base)}
-        />
+        <GithubLink site={site} isAdmin={isAdmin} about="commits" />
       ) : (
         <Notice
           title="Get a fix list after every commit"

@@ -471,3 +471,4 @@ export type Draft = typeof drafts.$inferSelect;
 export type SubscriptionRow = typeof subscriptions.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type GithubPullRequest = typeof githubPullRequests.$inferSelect;
+export type GithubConnection = typeof githubConnections.$inferSelect;
