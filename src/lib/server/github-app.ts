@@ -66,7 +66,16 @@ function appJwt(config: GithubAppConfig): string {
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   // Backdated a minute for clock drift; GitHub allows at most 10 minutes.
   const payload = b64url(JSON.stringify({ iat: now - 60, exp: now + 9 * 60, iss: config.appId }));
-  const signature = sign("RSA-SHA256", Buffer.from(`${header}.${payload}`), createPrivateKey(config.privateKey));
+  let key;
+  try {
+    key = createPrivateKey(config.privateKey);
+  } catch {
+    throw new GithubError(
+      "The GitHub App private key on this server isn't valid. Paste the whole .pem file into GITHUB_APP_PRIVATE_KEY and restart the server.",
+      503,
+    );
+  }
+  const signature = sign("RSA-SHA256", Buffer.from(`${header}.${payload}`), key);
   return `${header}.${payload}.${b64url(signature)}`;
 }
 
@@ -174,8 +183,8 @@ export async function installationRepos(installationIds: string[]): Promise<Repo
         );
         return data.repositories.filter((r) => !r.archived).map((r) => ({ fullName: r.full_name, private: r.private, installationId: id }));
       } catch (err) {
-        // An uninstalled app: just leave its repos out.
-        if (err instanceof GithubError) return [];
+        // An uninstalled app: just leave its repos out. Server setup problems must be seen.
+        if (err instanceof GithubError && err.status !== 503) return [];
         throw err;
       }
     }),

@@ -17,7 +17,7 @@ import { appUrl } from "@/lib/env";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { canUseGithubPullRequests, PLANS } from "@/lib/plans";
 import { requireUser } from "@/lib/server/auth";
-import { GITHUB_SECTION, githubAppConfig, installationRepos, type RepoOption } from "@/lib/server/github-app";
+import { GITHUB_SECTION, githubAppConfig, GithubError, installationRepos, type RepoOption } from "@/lib/server/github-app";
 import { listPullRequests, pendingFixes, syncPullRequests } from "@/lib/server/github-pr";
 
 export const metadata: Metadata = { title: "GitHub" };
@@ -77,12 +77,16 @@ async function GithubSection({ searchParams }: Pick<PageProps<"/dashboard/github
     sites[0];
 
   let repos: RepoOption[] = [];
-  let reposError = false;
+  let reposError: string | null = null;
   if (configured && conn) {
     try {
       repos = await installationRepos(conn.installationIds);
-    } catch {
-      reposError = true;
+    } catch (err) {
+      console.warn("[github] couldn't list repositories", err instanceof Error ? err.message : err);
+      reposError =
+        err instanceof GithubError && err.status === 503 && user.isAdmin
+          ? err.message
+          : "Couldn't load your repositories from GitHub. Refresh to try again.";
     }
   }
 
@@ -163,7 +167,7 @@ function AccountCard({
   isAdmin: boolean;
   conn?: GithubConnection;
   repos: RepoOption[];
-  reposError: boolean;
+  reposError: string | null;
   siteId?: string;
 }) {
   const connect = `/api/github/connect${siteId ? `?website=${siteId}` : ""}`;
@@ -179,7 +183,9 @@ function AccountCard({
             ) : conn ? (
               <p className="mt-1 max-w-xl text-sm text-ink-600">
                 Connected as <span className="font-medium text-ink-900">{conn.githubLogin}</span>.{" "}
-                {repos.length
+                {reposError
+                  ? ""
+                  : repos.length
                   ? `The CrawlSite.si app can reach ${repos.length} repositor${repos.length === 1 ? "y" : "ies"}: ${repos
                       .slice(0, 3)
                       .map((r) => r.fullName)
@@ -222,7 +228,11 @@ function AccountCard({
           </Notice>
         </div>
       )}
-      {reposError && <p className="mt-4 text-sm text-rose-600">Couldn&apos;t load your repositories from GitHub. Refresh to try again.</p>}
+      {reposError && (
+        <p role="alert" className="mt-4 text-sm text-rose-600">
+          {reposError}
+        </p>
+      )}
     </Card>
   );
 }
