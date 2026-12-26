@@ -13,6 +13,7 @@ const ROWS: Array<{ label: string; value: (plan: (typeof PLAN_LIST)[number]) => 
   { label: "AI-written fixes per audit", value: (p) => String(p.aiDraftsPerAudit) },
   { label: "On-demand audits", value: (p) => manualAuditLabel(p).replace(/ on-demand audits?/, "") },
   { label: "SEO analytics (Search Console + AI fixes)", value: (p) => (p.seoAnalytics ? "✓" : "—") },
+  { label: "Fixes as GitHub pull requests", value: (p) => (p.githubPullRequests ? "✓" : "—") },
   { label: "AI crawler & robots.txt checks", value: () => "✓" },
   { label: "llms.txt & schema generator", value: () => "✓" },
   { label: "Score history & email reports", value: () => "✓" },

@@ -68,6 +68,28 @@ export default function PrivacyPage() {
         </a>
         , including the Limited Use requirements.
       </p>
+      <h2>GitHub data</h2>
+      <p>
+        If you choose to apply fixes through a GitHub pull request, you install the CrawlSite.si GitHub App on the
+        repositories you pick and sign in with GitHub. The app can read those repositories&apos; contents and create
+        branches and pull requests in them. It can&apos;t merge pull requests or change anything outside the repositories
+        you chose.
+      </p>
+      <ul>
+        <li>
+          <strong>What we store:</strong> your GitHub username, the IDs of the app installations you can access, the
+          repository you chose for each website, and the pull requests we opened. We download a copy of the repository
+          only while preparing a pull request and don&apos;t keep it afterwards.
+        </li>
+        <li>
+          <strong>Sharing:</strong> your code isn&apos;t sent to AI providers. Changes are made by matching the exact text of
+          each fix in your files.
+        </li>
+        <li>
+          <strong>Removing access:</strong> click Disconnect on the website&apos;s fixes, and uninstall the CrawlSite.si app
+          in your GitHub settings under Applications. Deleting your account deletes the stored connection.
+        </li>
+      </ul>
       <h2>How we use it</h2>
       <p>
         To provide the service (audits, reports and suggested fixes), to process payments, to send service emails such

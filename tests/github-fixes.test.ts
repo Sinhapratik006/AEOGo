@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { gzipSync } from "node:zlib";
+import { fixBranchName, planFixes, pullRequestBody, readTarball, titleCores, type FixInput, type RepoSnapshot } from "../src/lib/github-fixes";
+
+/** A minimal ustar archive, laid out like GitHub's (one top-level folder plus a pax global header). */
+function tarball(files: Record<string, string>): Buffer {
+  const blocks: Buffer[] = [];
+  const entry = (name: string, data: Buffer, type: string) => {
+    const header = Buffer.alloc(512);
+    header.write(name, 0, 100);
+    header.write("0000644\0", 100);
+    header.write("0000000\0", 108);
+    header.write("0000000\0", 116);
+    header.write(data.length.toString(8).padStart(11, "0") + "\0", 124);
+    header.write("00000000000\0", 136);
+    header.write("        ", 148);
+    header.write(type, 156);
+    header.write("ustar\0", 257);
+    header.write("00", 263);
+    let sum = 0;
+    for (const b of header) sum += b;
+    header.write(sum.toString(8).padStart(6, "0") + "\0 ", 148);
+    blocks.push(header, data, Buffer.alloc((512 - (data.length % 512)) % 512));
+  };
+  entry("pax_global_header", Buffer.from("52 comment=0123456789abcdef0123456789abcdef01234567\n"), "g");
+  for (const [path, content] of Object.entries(files)) entry(`owner-repo-abc123/${path}`, Buffer.from(content), "0");
+  blocks.push(Buffer.alloc(1024));
+  return gzipSync(Buffer.concat(blocks));
+}
+
+function snap(files: Record<string, string>): RepoSnapshot {
+  return readTarball(tarball(files));
+}
+
+let n = 0;
+const fix = (f: Omit<FixInput, "id">): FixInput => ({ id: `d${++n}`, ...f });
+
+test("readTarball strips GitHub's folder and keeps only editable text", () => {
+  const s = snap({ "index.html": "<html></html>", "node_modules/x/index.js": "x", "logo.png": "png" });
+  assert.deepEqual(s.paths.sort(), ["index.html", "logo.png", "node_modules/x/index.js"]);
+  assert.deepEqual([...s.text.keys()], ["index.html"]);
+});
+
+test("replaces a title and description in Next.js metadata", () => {
+  const s = snap({ "app/about/page.tsx": 'export const metadata = { title: "Old about title", description: "Old about description." };' });
+  const plan = planFixes(s, [
+    fix({ field: "title", url: "https://ex.com/about", currentValue: "Old about title", proposed: 'New "about" title' }),
+    fix({ field: "description", url: "https://ex.com/about", currentValue: "Old about description.", proposed: "New description." }),
+  ]);
+  assert.equal(plan.changes.length, 1);
+  assert.equal(plan.changes[0].content, 'export const metadata = { title: "New \\"about\\" title", description: "New description." };');
+  assert.ok(plan.outcomes.every((o) => o.status === "changed"));
+});
+
+test("replaces HTML-escaped titles and meta tags", () => {
+  const s = snap({ "index.html": '<title>Tom &amp; Co</title><meta property="og:title" content="Tom &amp; Co">' });
+  const plan = planFixes(s, [fix({ field: "title", url: "https://ex.com/", currentValue: "Tom & Co", proposed: "Tom & Co <Bakery>" })]);
+  assert.equal(plan.changes[0].content, '<title>Tom &amp; Co &lt;Bakery&gt;</title><meta property="og:title" content="Tom &amp; Co &lt;Bakery&gt;">');
+});
+
+test("titles from a template change only the page part, and only when it's unique", () => {
+  assert.deepEqual(titleCores("About · Brand", "About our team · Brand"), { from: "About", to: "About our team" });
+  const ok = snap({ "lib/pages.ts": '{ path: "/about", title: "About" }' });
+  assert.equal(planFixes(ok, [fix({ field: "title", url: "https://ex.com/about", currentValue: "About · Brand", proposed: "About our team · Brand" })]).changes[0].content, '{ path: "/about", title: "About our team" }');
+  const ambiguous = snap({ "lib/pages.ts": '{ title: "About" }, { label: "About" }' });
+  const plan = planFixes(ambiguous, [fix({ field: "title", url: "https://ex.com/about", currentValue: "About · Brand", proposed: "About our team · Brand" })]);
+  assert.equal(plan.changes.length, 0);
+  assert.equal(plan.outcomes[0].status, "manual");
+});
+
+test("leaves text found in several files, shared by several pages, or not found, to do by hand", () => {
+  const s = snap({ "a.html": "<title>Same</title>", "b.html": "<title>Same</title>" });
+  const plan = planFixes(s, [
+    fix({ field: "title", url: "https://ex.com/a", currentValue: "Same", proposed: "A" }),
+    fix({ field: "description", url: "https://ex.com/x", currentValue: "Missing text", proposed: "B" }),
+  ]);
+  assert.equal(plan.changes.length, 0);
+  assert.match((plan.outcomes[0] as { reason: string }).reason, /more than one place/);
+  assert.match((plan.outcomes[1] as { reason: string }).reason, /Couldn't find/);
+
+  const shared = planFixes(snap({ "layout.tsx": 'description: "Default"' }), [
+    fix({ field: "description", url: "https://ex.com/a", currentValue: "Default", proposed: "A" }),
+    fix({ field: "description", url: "https://ex.com/b", currentValue: "Default", proposed: "B" }),
+  ]);
+  assert.equal(shared.changes.length, 0);
+  assert.match((shared.outcomes[0] as { reason: string }).reason, /site-wide default/);
+});
+
+test("edits unquoted front matter in Markdown", () => {
+  const s = snap({ "content/about.md": "---\ntitle: About our bakery\n---\nHello" });
+  const plan = planFixes(s, [fix({ field: "title", url: "https://ex.com/about", currentValue: "About our bakery", proposed: "About Tom's bakery" })]);
+  assert.equal(plan.changes[0].content, "---\ntitle: About Tom's bakery\n---\nHello");
+});
+
+test("puts robots.txt and llms.txt where the site serves files, and respects generators", () => {
+  const robots = fix({ field: "robots_txt", url: "https://ex.com/robots.txt", currentValue: null, proposed: "User-agent: *\nAllow: /" });
+  const llms = fix({ field: "llms_txt", url: "https://ex.com/llms.txt", currentValue: null, proposed: "# Ex" });
+  const nextSite = planFixes(snap({ "app/robots.ts": "export default ...", "public/favicon.ico": "" }), [robots, llms]);
+  assert.equal(nextSite.outcomes[0].status, "manual");
+  assert.deepEqual(nextSite.changes.map((c) => [c.path, c.created]), [["public/llms.txt", true]]);
+  const existing = planFixes(snap({ "robots.txt": "old", "index.html": "<html>" }), [robots]);
+  assert.deepEqual(existing.changes.map((c) => [c.path, c.created, c.content]), [["robots.txt", false, "User-agent: *\nAllow: /\n"]]);
+  assert.equal(planFixes(snap({ "src/main.go": "" }), [robots]).outcomes[0].status, "manual");
+});
+
+test("adds homepage JSON-LD before </head> unless one exists", () => {
+  const jsonld = fix({ field: "jsonld", url: "https://ex.com/", currentValue: null, proposed: '<script type="application/ld+json">{"@type":"Organization"}</script>' });
+  const plan = planFixes(snap({ "index.html": "<html>\n  <head>\n  </head>\n</html>" }), [jsonld]);
+  assert.match(plan.changes[0].content, /<script type="application\/ld\+json">\{"@type":"Organization"\}<\/script>\n  <\/head>/);
+  const has = planFixes(snap({ "index.html": '<head><script type="application/ld+json">{}</script></head>' }), [jsonld]);
+  assert.equal(has.outcomes[0].status, "manual");
+});
+
+test("content fixes go in the pull request description", () => {
+  const plan = planFixes(snap({ "index.html": "<title>Old title here</title>" }), [
+    fix({ field: "title", url: "https://ex.com/", currentValue: "Old title here", proposed: "New title here" }),
+    fix({ field: "faq", url: "https://ex.com/", currentValue: null, proposed: "Q? ```A```" }),
+  ]);
+  const body = pullRequestBody("ex.com", plan, "https://app/dash");
+  assert.match(body, /### Changed \(1\)/);
+  assert.match(body, /### To do by hand \(1\)/);
+  assert.match(body, /````\nQ\? ```A```\n````/);
+  assert.equal(fixBranchName(new Date("2026-12-26T14:05:09Z")), "crawlsite/fixes-2026-12-26-1405");
+});

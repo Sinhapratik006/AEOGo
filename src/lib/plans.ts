@@ -42,6 +42,8 @@ export interface Plan {
   seoAnalytics: boolean;
   /** AI page fixes, answer drafts and AI search lookups in SEO analytics, per website per 24 hours. */
   searchAnswersPerDay: number;
+  /** Fixes applied as a GitHub pull request the customer's developer reviews and merges. */
+  githubPullRequests: boolean;
   highlighted?: boolean;
   features: string[];
 }
@@ -69,6 +71,7 @@ export const PLANS: Record<PlanId, Plan> = {
     maxCompetitors: 0,
     growthPlanItems: 1,
     seoAnalytics: false,
+    githubPullRequests: false,
     searchAnswersPerDay: 0,
     features: [
       "1 website, up to 10 pages per audit",
@@ -105,6 +108,7 @@ export const PLANS: Record<PlanId, Plan> = {
     maxCompetitors: 2,
     growthPlanItems: 10,
     seoAnalytics: true,
+    githubPullRequests: true,
     searchAnswersPerDay: 20,
     features: [
       "1 website, up to 100 pages per audit",
@@ -117,6 +121,7 @@ export const PLANS: Record<PlanId, Plan> = {
       "Weekly growth plan: competitors, best platforms to market on, ready-to-edit posts & content ideas",
       "Brand vision: every fix to make AI describe you the way you want",
       "SEO analytics: your Google Search Console clicks, rankings and searches, with AI fixes for every page, exported as CSV",
+      "Fixes delivered as a GitHub pull request: your developer reviews and merges",
       "Weekly progress email: problems fixed, AI answers won & lost",
       "GitHub commit checks: a dated AEO, SEO & GEO fix list, up to 5 a day",
       "Core Web Vitals on 3 key pages",
@@ -147,6 +152,7 @@ export const PLANS: Record<PlanId, Plan> = {
     maxCompetitors: 5,
     growthPlanItems: 10,
     seoAnalytics: true,
+    githubPullRequests: true,
     searchAnswersPerDay: 50,
     highlighted: true,
     features: [
@@ -186,6 +192,7 @@ export const PLANS: Record<PlanId, Plan> = {
     maxCompetitors: 10,
     growthPlanItems: 10,
     seoAnalytics: true,
+    githubPullRequests: true,
     searchAnswersPerDay: 150,
     features: [
       "3 websites, up to 2,000 pages per audit each",
@@ -243,3 +250,11 @@ export function canUseSeoAnalytics(plan: PlanId, isAdmin = false): boolean {
 }
 
 export const SEO_ANALYTICS_PLAN_MESSAGE = "SEO analytics is included in the Starter, Growth and Pro plans. Upgrade this website to use it.";
+
+/** GitHub pull requests are a paid-plan feature; admins can use them on any plan. */
+export function canUseGithubPullRequests(plan: PlanId, isAdmin = false): boolean {
+  return isAdmin || PLANS[plan].githubPullRequests;
+}
+
+export const GITHUB_PLAN_MESSAGE =
+  "Fixes as GitHub pull requests are included in the Starter, Growth and Pro plans. Upgrade this website to use them.";

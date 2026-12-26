@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ComposeMessageForm } from "@/components/dashboard/messages";
+import { ComposeMessageForm, FreeAuditMessageForm } from "@/components/dashboard/messages";
 import { Badge, Card, PageHeader, Skeleton } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import { requireAdmin } from "@/lib/server/auth";
+import { getFreeAuditMessage } from "@/lib/server/free-audit-message";
 import { listRecipientOptions, listSentBatches } from "@/lib/server/messages";
 
 export const metadata: Metadata = { title: "Admin messages" };
@@ -18,7 +19,11 @@ export default function AdminMessagesPage() {
 
 async function AdminMessages() {
   const admin = await requireAdmin();
-  const [recipients, sent] = await Promise.all([listRecipientOptions(admin.id), listSentBatches()]);
+  const [recipients, sent, freeAudit] = await Promise.all([
+    listRecipientOptions(admin.id),
+    listSentBatches(),
+    getFreeAuditMessage(),
+  ]);
 
   return (
     <>
@@ -31,10 +36,25 @@ async function AdminMessages() {
         description="Message one user or broadcast to everyone. Messages appear in each user's Messages inbox."
       />
       <div className="grid gap-6 lg:grid-cols-5">
-        <Card className="p-6 lg:col-span-3">
-          <h2 className="mb-5 font-semibold text-ink-900">New message</h2>
-          <ComposeMessageForm recipients={recipients} />
-        </Card>
+        <div className="space-y-6 lg:col-span-3">
+          <Card className="p-6">
+            <h2 className="mb-5 font-semibold text-ink-900">New message</h2>
+            <ComposeMessageForm recipients={recipients} />
+          </Card>
+          <Card className="p-6">
+            <h2 className="flex flex-wrap items-center gap-2 font-semibold text-ink-900">
+              Automatic message after a free audit
+              <Badge tone={freeAudit.enabled ? "green" : "gray"}>{freeAudit.enabled ? "On" : "Off"}</Badge>
+            </h2>
+            <p className="mt-1 mb-5 text-sm text-ink-500">
+              Sent to a user&apos;s Messages inbox when the first audit of their Free website finishes. Each account gets it
+              once, and admins never do.
+            </p>
+            <FreeAuditMessageForm
+              initial={{ enabled: freeAudit.enabled, subject: freeAudit.subject, body: freeAudit.body }}
+            />
+          </Card>
+        </div>
 
         <Card className="overflow-hidden lg:col-span-2">
           <h2 className="border-b border-ink-100 px-5 py-4 font-semibold text-ink-900">Sent</h2>

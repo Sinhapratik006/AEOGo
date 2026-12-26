@@ -143,7 +143,7 @@ export const SITE_PAGES: ReadonlyArray<{
     description: "How CrawlSite.si collects, uses and protects your data, including Google sign-in and Search Console data, AI providers and your rights.",
     priority: 0.2,
     changeFrequency: "yearly",
-    updated: "2026-12-25",
+    updated: "2026-12-26",
   },
   {
     path: "/refund-policy",

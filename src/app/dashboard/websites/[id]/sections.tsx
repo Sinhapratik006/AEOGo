@@ -238,7 +238,7 @@ export async function FixesTab({ websiteId, hasCompletedAudit }: { websiteId: st
       {showAiNotice && <AiDisabledNotice />}
       <p className="text-sm text-ink-600">
         Fixes are never published automatically. Copy each one into your site (or send it to your developer), then mark
-        it as applied. The next audit confirms the change.
+        it as applied, or send them all as a GitHub pull request. The next audit confirms the change.
       </p>
 
       {siteFixes.length > 0 && (

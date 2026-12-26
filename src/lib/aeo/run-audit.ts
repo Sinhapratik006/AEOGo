@@ -6,6 +6,7 @@ import { isAutomationStatus, type AuditTrigger, type DraftField, type Severity }
 import { auditReadyEmail, progressReportEmail, sendEmail, sendEmailSafely } from "../email";
 import { envInt } from "../env";
 import { PLANS, type Plan } from "../plans";
+import { sendFreeAuditMessage } from "../server/free-audit-message";
 import { AiAuthError, aiEnabled, draftAnswerContent, draftMetadata } from "./ai-drafts";
 import { aiProviderLabel } from "./ai-provider";
 import type { IssueInput } from "./analyze";
@@ -490,6 +491,11 @@ async function executeAudit(auditId: string, website: Website, trigger: AuditTri
       const issueCount = counts.high + counts.medium + counts.low;
       await sendEmailSafely(
         auditReadyEmail(owner.email, owner.name, website.domain, website.id, score, crawl.pagesCrawled, issueCount),
+      );
+    }
+    if (website.plan === "free") {
+      await sendFreeAuditMessage(website.userId, website.domain).catch((err) =>
+        console.error(`[audit ${auditId}] free audit message failed`, err),
       );
     }
     // The first audit is the baseline the first progress report compares against.

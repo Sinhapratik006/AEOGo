@@ -47,6 +47,8 @@ export const users = pgTable(
     // Lifetime free-trial claim flag: one free trial per registered user.
     // Deleting a website never clears it.
     freeTrialUsed: boolean("free_trial_used").notNull().default(false),
+    // Set once the automatic admin message for the user's first free audit has been sent.
+    freeAuditMessageSentAt: tstz("free_audit_message_sent_at"),
     dodoCustomerId: text("dodo_customer_id"),
     createdAt: tstz("created_at").notNull().defaultNow(),
     updatedAt: tstz("updated_at").notNull().defaultNow(),
@@ -140,6 +142,10 @@ export const websites = pgTable(
     repoName: text("repo_name"),
     /** Minutes the website takes to deploy after a push. */
     repoDeployMinutes: integer("repo_deploy_minutes").notNull().default(5),
+    /** The repo CrawlSite.si opens fix pull requests on ("owner/name"), through the GitHub App. */
+    githubRepo: text("github_repo"),
+    /** The GitHub App installation that can write to `githubRepo`. */
+    githubInstallationId: text("github_installation_id"),
     /** Customer-chosen questions to ask AI search. Null: the AI picks them. */
     trackedQuestions: jsonb("tracked_questions").$type<string[]>(),
     /** Competitor domains to compare citations with. */
@@ -404,6 +410,48 @@ export const messages = pgTable(
   ],
 );
 
+/** GitHub App installations each user has proved they can access (checked with their GitHub login). */
+export const githubConnections = pgTable("github_connections", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  githubLogin: text("github_login").notNull(),
+  installationIds: jsonb("installation_ids").$type<string[]>().notNull().default([]),
+  createdAt: tstz("created_at").notNull().defaultNow(),
+  updatedAt: tstz("updated_at").notNull().defaultNow(),
+});
+
+/** Pull requests CrawlSite.si opened with a website's fixes. */
+export const githubPullRequests = pgTable(
+  "github_pull_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    websiteId: uuid("website_id")
+      .notNull()
+      .references(() => websites.id, { onDelete: "cascade" }),
+    repo: text("repo").notNull(),
+    number: integer("number").notNull(),
+    url: text("url").notNull(),
+    branch: text("branch").notNull(),
+    /** Fixes the pull request changes; marked applied once it's merged. */
+    draftIds: jsonb("draft_ids").$type<string[]>().notNull().default([]),
+    changed: integer("changed").notNull(),
+    manual: integer("manual").notNull(),
+    state: text("state").$type<"open" | "merged" | "closed">().notNull().default("open"),
+    createdAt: tstz("created_at").notNull().defaultNow(),
+    updatedAt: tstz("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("github_pull_requests_website_idx").on(t.websiteId, t.createdAt)],
+);
+
+/** Site-wide settings that admins edit in the dashboard, keyed by name. */
+export const appSettings = pgTable("app_settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
+  updatedAt: tstz("updated_at").notNull().defaultNow(),
+});
+
 /** Fixed-window rate limit counters shared by every app instance. */
 export const rateLimits = pgTable("rate_limits", {
   key: text("key").primaryKey(),
@@ -422,3 +470,4 @@ export type Issue = typeof issues.$inferSelect;
 export type Draft = typeof drafts.$inferSelect;
 export type SubscriptionRow = typeof subscriptions.$inferSelect;
 export type Message = typeof messages.$inferSelect;
+export type GithubPullRequest = typeof githubPullRequests.$inferSelect;
