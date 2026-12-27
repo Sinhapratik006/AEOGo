@@ -6,7 +6,7 @@ import { ManageBillingButton } from "@/components/dashboard/website-actions";
 import { Badge, ButtonLink, Card, EmptyState, Notice, PageHeader, Skeleton } from "@/components/ui";
 import { getDb } from "@/db";
 import { subscriptions, websites } from "@/db/schema";
-import { planForProductId } from "@/lib/dodo";
+import { productInfo } from "@/lib/dodo";
 import { formatDate, formatMoney } from "@/lib/format";
 import { PLANS } from "@/lib/plans";
 import { requireUser } from "@/lib/server/auth";
@@ -29,7 +29,7 @@ export default function BillingPage() {
     <>
       <PageHeader
         title="Billing"
-        description="Starter covers one website per subscription, Growth covers 2 and Pro covers 3. Payments, invoices and payment methods are managed by Dodo Payments."
+        description="Starter covers one website per subscription, Growth covers 2, Pro and Agency cover 3. Starter, Growth and Pro can be paid monthly or yearly; Agency is monthly. Payments, invoices and payment methods are managed by Dodo Payments."
       />
       <Suspense fallback={<Skeleton className="h-64" />}>
         <BillingView />
@@ -103,7 +103,8 @@ async function BillingView() {
             </thead>
             <tbody className="divide-y divide-ink-100">
               {rows.map((row) => {
-                const plan = planForProductId(row.productId);
+                const product = productInfo(row.productId);
+                const plan = product?.plan;
                 const status = SUBSCRIPTION_STATUS[row.status] ?? { label: row.status, tone: "gray" as const };
                 return (
                   <tr key={row.id}>
@@ -121,14 +122,17 @@ async function BillingView() {
                         </Badge>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-ink-700">{plan ? PLANS[plan].name : "-"}</td>
+                    <td className="px-4 py-3 text-ink-700">
+                      {plan ? PLANS[plan].name : "-"}
+                      {product?.interval === "yearly" && <span className="ml-1.5 text-xs text-ink-500">yearly</span>}
+                    </td>
                     <td className="px-4 py-3">
                       <Badge tone={status.tone}>{status.label}</Badge>
                       {row.cancelAtPeriodEnd && <span className="ml-2 text-xs text-ink-500">cancels at period end</span>}
                     </td>
                     <td className="px-4 py-3 text-ink-700">
                       {formatMoney(row.recurringAmount, row.currency)}
-                      <span className="text-ink-400">/mo</span>
+                      <span className="text-ink-400">{product?.interval === "yearly" ? "/yr" : "/mo"}</span>
                     </td>
                     <td className="px-4 py-3 text-ink-700">
                       {["active", "past_due"].includes(row.status) && !row.cancelAtPeriodEnd ? formatDate(row.nextBillingDate) : "-"}

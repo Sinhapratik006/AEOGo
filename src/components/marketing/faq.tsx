@@ -35,6 +35,11 @@ export const FAQ_ITEMS: Array<{ question: string; answer: string }> = [
       "Yes. Cancel from your dashboard in one click. Your plan stays active until the end of the current billing period and you keep access to your reports.",
   },
   {
+    question: "Can I pay yearly?",
+    answer:
+      "Yes. Starter, Growth and Pro can be billed yearly for the price of 10 months, so you get 2 months free. Agency is billed monthly. If you cancel a yearly plan, it stays active until the end of the year you paid for.",
+  },
+  {
     question: "How are payments handled?",
     answer:
       "Payments are processed securely by Dodo Payments, our merchant of record, which also handles sales tax, VAT and invoices. We never see or store your card details.",
@@ -42,7 +47,7 @@ export const FAQ_ITEMS: Array<{ question: string; answer: string }> = [
   {
     question: "I have more than one website. How does pricing work?",
     answer:
-      "Free and Starter cover one website, Growth covers 2 websites and Pro covers 3, all on one subscription. Need more? Add as many websites as you like to your account, each with the plan that fits it.",
+      "Free and Starter cover one website, Growth covers 2 websites, Pro and Agency cover 3, all on one subscription. Need more? Add as many websites as you like to your account, each with the plan that fits it.",
   },
 ];
 

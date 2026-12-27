@@ -5,7 +5,7 @@ export function GET() {
   const base = appUrl();
   const plans = PLAN_LIST.map(
     (p) =>
-      `- ${p.name}: $${p.priceMonthly}/month for ${websitesLabel(p.maxWebsites)}, up to ${p.maxPages} pages per audit, ${auditIntervalLabel(p.auditIntervalHours).toLowerCase()} automatic audits, ${p.aiDraftsPerAudit} AI-written fixes per audit.`,
+      `- ${p.name}: $${p.priceMonthly}/month${p.priceYearly ? ` or $${p.priceYearly}/year` : ""} for ${websitesLabel(p.maxWebsites)}, up to ${p.maxPages} pages per audit, ${auditIntervalLabel(p.auditIntervalHours).toLowerCase()} automatic audits, ${p.aiDraftsPerAudit} AI-written fixes per audit.`,
   ).join("\n");
 
   const body = `# CrawlSite.si

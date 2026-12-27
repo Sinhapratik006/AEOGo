@@ -10,7 +10,7 @@ export function GET() {
     url: `${base}/`,
     description,
     updated,
-    plans: PLAN_LIST.map((p) => ({ name: p.name, priceMonthlyUsd: p.priceMonthly, websites: p.maxWebsites, pagesPerAudit: p.maxPages })),
+    plans: PLAN_LIST.map((p) => ({ name: p.name, priceMonthlyUsd: p.priceMonthly, priceYearlyUsd: p.priceYearly, websites: p.maxWebsites, pagesPerAudit: p.maxPages })),
     pages: SITE_PAGES.map((p) => ({ title: p.title, url: `${base}${p.path}`, description: p.description, updated: p.updated })),
     faq: `${base}/ai/faq.json`,
     llmsTxt: `${base}/llms.txt`,

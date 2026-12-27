@@ -3,12 +3,11 @@ import { getDb } from "@/db";
 import { websites } from "@/db/schema";
 import { enqueueAudit } from "@/lib/audits";
 import { cancelFreeSubscription, joinSharedSubscription } from "@/lib/billing";
-import { LIVE_SUBSCRIPTION_STATUSES } from "@/lib/constants";
-import { isFreeWebsite, productIdForPlan } from "@/lib/dodo";
+import { isBillingInterval, LIVE_SUBSCRIPTION_STATUSES } from "@/lib/constants";
+import { isFreeWebsite } from "@/lib/dodo";
 import { automationStartedEmail, sendEmailSafely } from "@/lib/email";
-import { ConfigError } from "@/lib/env";
 import { checkPublicHostname, safeFetch } from "@/lib/net/safe-fetch";
-import { isPlanId } from "@/lib/plans";
+import { billingFor, isPlanId, PLANS } from "@/lib/plans";
 import { rateLimit } from "@/lib/rate-limit";
 import {
   assertSameOrigin,
@@ -20,7 +19,7 @@ import {
   tooManyRequests,
   withApi,
 } from "@/lib/server/api";
-import { createCheckoutForWebsite } from "@/lib/server/checkout";
+import { assertProductAvailable, createCheckoutForWebsite } from "@/lib/server/checkout";
 import { claimFreeTrial, findUnstartedFreeWebsite, releaseUnstartedFreeTrial, FREE_TRIAL_USED_CODE, FREE_TRIAL_USED_MESSAGE } from "@/lib/server/free-trial";
 import { normalizeWebsiteUrl } from "@/lib/url";
 
@@ -64,10 +63,11 @@ export const POST = withApi(async (req: Request) => {
   const normalized = normalizeWebsiteUrl(str(body.url, 2048));
   if (!normalized.ok) throw new HttpError(400, "VALIDATION_ERROR", normalized.error, { field: "url" });
 
+  const interval = billingFor(PLANS[plan], isBillingInterval(body.interval) ? body.interval : "monthly");
   const isFree = plan === "free";
   // Free never goes through Dodo: Free websites activate immediately.
   if (!isFree) {
-    if (!productIdForPlan(plan)) throw new ConfigError(`DODO_PRODUCT_ID_${plan.toUpperCase()} is not set`);
+    assertProductAvailable(plan, interval);
 
     const limit = await rateLimit(`checkout:user:${user.id}`, 20, 60 * 60);
     if (!limit.ok) throw tooManyRequests(limit.retryAfterSeconds);
@@ -188,13 +188,13 @@ export const POST = withApi(async (req: Request) => {
     await db.update(websites).set({ plan, updatedAt: new Date() }).where(eq(websites.id, site.id));
   }
 
-  // Growth and Pro cover several websites: use a free slot on a plan the customer already pays for.
+  // Growth, Pro and Agency cover several websites: use a free slot on a plan the customer already pays for.
   if (await db.transaction((tx) => joinSharedSubscription(tx, site.id, plan))) {
     if (upgrading && site.subscriptionId) await cancelFreeSubscription(site.subscriptionId);
     await sendEmailSafely(automationStartedEmail(user.email, user.name, site.domain, site.id));
     return ok({ websiteId: site.id, status: "active", joinedSubscription: true }, 201);
   }
 
-  const checkoutUrl = await createCheckoutForWebsite(user, site, plan);
+  const checkoutUrl = await createCheckoutForWebsite(user, site, plan, interval);
   return ok({ websiteId: site.id, checkoutUrl }, 201);
 });

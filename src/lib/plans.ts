@@ -1,4 +1,4 @@
-import { PLAN_IDS, type PlanId } from "./constants";
+import { PLAN_IDS, type BillingInterval, type PlanId } from "./constants";
 
 export interface Plan {
   id: PlanId;
@@ -6,6 +6,8 @@ export interface Plan {
   tagline: string;
   /** Display price in USD. The amount actually charged comes from the Dodo product. */
   priceMonthly: number;
+  /** Display price in USD for a year paid up front (two months free). 0: no yearly billing (Free, Agency). */
+  priceYearly: number;
   /** Websites one subscription to this plan covers. */
   maxWebsites: number;
   /** Maximum pages crawled per audit. */
@@ -48,9 +50,44 @@ export interface Plan {
   githubPullRequestsPerMonth: number;
   /** Page files AI may add new content to in one pull request. */
   aiPagesPerPullRequest: number;
+  /** Ready-to-edit Reddit posts (with subreddits and an account warm-up plan) in each growth plan. 0: not included. */
+  redditPosts: number;
   highlighted?: boolean;
+  /** The plan's headline feature, shown first on its card and highlighted, as a title and points. */
+  spotlight?: { title: string; points: string[] };
   features: string[];
 }
+
+/** Pro's plan. Agency copies it and adds Reddit marketing. */
+const PRO_LIMITS: Omit<Plan, "features"> = {
+  id: "pro",
+  name: "Pro",
+  tagline: "For content-heavy sites that compete for every AI answer.",
+  priceMonthly: 79,
+  priceYearly: 790,
+  maxWebsites: 3,
+  maxPages: 2000,
+  auditIntervalHours: 24,
+  aiDraftsPerAudit: 150,
+  visibilityQuestions: 12,
+  visibilityRuns: 3,
+  speedChecks: 10,
+  contentDraftsPerAudit: 40,
+  manualAuditsPerDay: 10,
+  manualAuditWindowHours: 24,
+  commitAuditsPerDay: 25,
+  progressEmails: true,
+  aiReviewPages: 8,
+  customQuestions: true,
+  maxCompetitors: 10,
+  growthPlanItems: 10,
+  seoAnalytics: true,
+  githubPullRequests: true,
+  githubPullRequestsPerMonth: 40,
+  aiPagesPerPullRequest: 25,
+  redditPosts: 0,
+  searchAnswersPerDay: 150,
+};
 
 export const PLANS: Record<PlanId, Plan> = {
   free: {
@@ -58,6 +95,7 @@ export const PLANS: Record<PlanId, Plan> = {
     name: "Free",
     tagline: "Try CrawlSite.si on one website at no cost.",
     priceMonthly: 0,
+    priceYearly: 0,
     maxWebsites: 1,
     maxPages: 10,
     auditIntervalHours: 24 * 7,
@@ -78,6 +116,7 @@ export const PLANS: Record<PlanId, Plan> = {
     githubPullRequests: false,
     githubPullRequestsPerMonth: 0,
     aiPagesPerPullRequest: 0,
+    redditPosts: 0,
     searchAnswersPerDay: 0,
     features: [
       "1 website, up to 10 pages per audit",
@@ -97,6 +136,7 @@ export const PLANS: Record<PlanId, Plan> = {
     name: "Starter",
     tagline: "For small sites taking their first step into AI search.",
     priceMonthly: 9,
+    priceYearly: 90,
     maxWebsites: 1,
     maxPages: 100,
     auditIntervalHours: 24 * 7,
@@ -117,6 +157,7 @@ export const PLANS: Record<PlanId, Plan> = {
     githubPullRequests: true,
     githubPullRequestsPerMonth: 4,
     aiPagesPerPullRequest: 3,
+    redditPosts: 0,
     searchAnswersPerDay: 20,
     features: [],
   },
@@ -125,6 +166,7 @@ export const PLANS: Record<PlanId, Plan> = {
     name: "Growth",
     tagline: "For growing businesses that want to be cited by AI answers.",
     priceMonthly: 29,
+    priceYearly: 290,
     maxWebsites: 2,
     maxPages: 500,
     auditIntervalHours: 72,
@@ -145,36 +187,22 @@ export const PLANS: Record<PlanId, Plan> = {
     githubPullRequests: true,
     githubPullRequestsPerMonth: 12,
     aiPagesPerPullRequest: 10,
+    redditPosts: 0,
     searchAnswersPerDay: 50,
     highlighted: true,
     features: [],
   },
-  pro: {
-    id: "pro",
-    name: "Pro",
-    tagline: "For content-heavy sites that compete for every AI answer.",
-    priceMonthly: 79,
-    maxWebsites: 3,
-    maxPages: 2000,
-    auditIntervalHours: 24,
-    aiDraftsPerAudit: 150,
-    visibilityQuestions: 12,
-    visibilityRuns: 3,
-    speedChecks: 10,
-    contentDraftsPerAudit: 40,
-    manualAuditsPerDay: 10,
-    manualAuditWindowHours: 24,
-    commitAuditsPerDay: 25,
-    progressEmails: true,
-    aiReviewPages: 8,
-    customQuestions: true,
-    maxCompetitors: 10,
-    growthPlanItems: 10,
-    seoAnalytics: true,
-    githubPullRequests: true,
-    githubPullRequestsPerMonth: 40,
-    aiPagesPerPullRequest: 25,
-    searchAnswersPerDay: 150,
+  pro: { ...PRO_LIMITS, features: [] },
+  agency: {
+    // Everything in Pro, plus Reddit marketing.
+    ...PRO_LIMITS,
+    id: "agency",
+    name: "Agency",
+    tagline: "Everything in Pro, plus Reddit marketing to get your brand into the threads AI cites.",
+    priceMonthly: 800,
+    // Monthly billing only.
+    priceYearly: 0,
+    redditPosts: 10,
     features: [],
   },
 };
@@ -215,7 +243,17 @@ function paidFeatures(p: Plan, extras: string[] = []): string[] {
 
 PLANS.starter.features = paidFeatures(PLANS.starter);
 PLANS.growth.features = paidFeatures(PLANS.growth);
-PLANS.pro.features = paidFeatures(PLANS.pro, ["Priority crawling queue: your audits run first"]);
+PLANS.pro.features = paidFeatures(PLANS.pro, ["Priority crawling queue: your audits run ahead of Starter and Growth"]);
+PLANS.agency.features = paidFeatures(PLANS.agency, ["Priority crawling queue: your audits run ahead of Starter and Growth"]);
+PLANS.agency.spotlight = {
+  title: "Reddit marketing",
+  points: [
+    `${PLANS.agency.redditPosts} ready-to-post Reddit posts every week`,
+    "Written to rank in Google and get cited by ChatGPT",
+    "The subreddits where your customers ask questions",
+    "A step-by-step warm-up plan for your account",
+  ],
+};
 
 export const PLAN_LIST: Plan[] = PLAN_IDS.map((id) => PLANS[id]);
 
@@ -255,15 +293,51 @@ export function canUseSeoAnalytics(plan: PlanId, isAdmin = false): boolean {
   return isAdmin || PLANS[plan].seoAnalytics;
 }
 
-export const SEO_ANALYTICS_PLAN_MESSAGE = "SEO analytics is included in the Starter, Growth and Pro plans. Upgrade this website to use it.";
+/** "Starter, Growth, Pro and Agency": the paid plans, for messages about what they include. */
+export const PAID_PLAN_NAMES = (() => {
+  const names = PLAN_IDS.filter((id) => id !== "free").map((id) => PLANS[id].name);
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+})();
+
+/** Whether the plan can be paid yearly. */
+export function hasYearly(plan: Plan): boolean {
+  return plan.priceYearly > 0;
+}
+
+/** Paid plans that can be billed yearly, for messages: "Starter, Growth and Pro". */
+export const YEARLY_PLAN_NAMES = (() => {
+  const names = PLAN_IDS.map((id) => PLANS[id]).filter(hasYearly).map((p) => p.name);
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+})();
+
+/** The interval a checkout really uses: yearly only for plans that offer it. */
+export function billingFor(plan: Plan, requested: BillingInterval): BillingInterval {
+  return requested === "yearly" && hasYearly(plan) ? "yearly" : "monthly";
+}
+
+/** Price for one billing period: "$29/month" or "$290/year". */
+export function priceLabel(plan: Plan, interval: BillingInterval): string {
+  return interval === "yearly" ? `$${plan.priceYearly.toLocaleString("en-US")}/year` : `$${plan.priceMonthly}/month`;
+}
+
+/** What a yearly plan costs per month, rounded to cents: 290 → "24.17". */
+export function yearlyPerMonth(plan: Plan): string {
+  return (plan.priceYearly / 12).toFixed(2).replace(/\.00$/, "");
+}
+
+/** Months saved by paying yearly (2 for every paid plan). */
+export function yearlySavingMonths(plan: Plan): number {
+  return plan.priceMonthly > 0 ? Math.round(12 - plan.priceYearly / plan.priceMonthly) : 0;
+}
+
+export const SEO_ANALYTICS_PLAN_MESSAGE = `SEO analytics is included in the ${PAID_PLAN_NAMES} plans. Upgrade this website to use it.`;
 
 /** GitHub pull requests are a paid-plan feature; admins can use them on any plan. */
 export function canUseGithubPullRequests(plan: PlanId, isAdmin = false): boolean {
   return isAdmin || PLANS[plan].githubPullRequests;
 }
 
-export const GITHUB_PLAN_MESSAGE =
-  "Fixes as GitHub pull requests are included in the Starter, Growth and Pro plans. Upgrade this website to use them.";
+export const GITHUB_PLAN_MESSAGE = `Fixes as GitHub pull requests are included in the ${PAID_PLAN_NAMES} plans. Upgrade this website to use them.`;
 
 /** Pull request allowance for a website. Admins get at least Pro's, on any plan, to support customers. */
 export function githubLimits(plan: PlanId, isAdmin = false): { perMonth: number; aiPages: number } {

@@ -3,11 +3,14 @@ import { PricingCards } from "@/components/marketing/pricing-cards";
 import { JsonLd } from "@/components/ui";
 import { appUrl } from "@/lib/env";
 import { pageMetadata } from "@/lib/page-metadata";
-import { auditIntervalLabel, manualAuditLabel, PLAN_LIST } from "@/lib/plans";
+import { auditIntervalLabel, manualAuditLabel, PLAN_LIST, websitesLabel } from "@/lib/plans";
 
 export const metadata = pageMetadata("/pricing");
 
 const ROWS: Array<{ label: string; value: (plan: (typeof PLAN_LIST)[number]) => string }> = [
+  { label: "Price, billed monthly", value: (p) => (p.priceMonthly ? `$${p.priceMonthly}/mo` : "Free") },
+  { label: "Price, billed yearly", value: (p) => (p.priceYearly ? `$${p.priceYearly.toLocaleString("en-US")}/yr` : p.priceMonthly ? "Monthly only" : "Free") },
+  { label: "Websites", value: (p) => websitesLabel(p.maxWebsites).replace(/ websites?/, "") },
   { label: "Pages per audit", value: (p) => p.maxPages.toLocaleString("en-US") },
   { label: "Automatic audits", value: (p) => auditIntervalLabel(p.auditIntervalHours) },
   { label: "AI-written fixes per audit", value: (p) => String(p.aiDraftsPerAudit) },
@@ -49,7 +52,7 @@ function pricingJsonLd(): Record<string, unknown> {
           price: plan.priceMonthly.toFixed(2),
           priceCurrency: "USD",
           url: `${base}/pricing`,
-          ...(plan.priceMonthly > 0 && {
+          ...(plan.priceMonthly > 0 && !plan.priceYearly && {
             priceSpecification: {
               "@type": "UnitPriceSpecification",
               price: plan.priceMonthly.toFixed(2),
@@ -58,6 +61,26 @@ function pricingJsonLd(): Record<string, unknown> {
               billingIncrement: 1,
               unitCode: "MON",
             },
+          }),
+          ...(plan.priceYearly > 0 && {
+            priceSpecification: [
+              {
+                "@type": "UnitPriceSpecification",
+                price: plan.priceMonthly.toFixed(2),
+                priceCurrency: "USD",
+                billingDuration: 1,
+                billingIncrement: 1,
+                unitCode: "MON",
+              },
+              {
+                "@type": "UnitPriceSpecification",
+                price: plan.priceYearly.toFixed(2),
+                priceCurrency: "USD",
+                billingDuration: 1,
+                billingIncrement: 1,
+                unitCode: "ANN",
+              },
+            ],
           }),
         })),
       },
@@ -73,7 +96,7 @@ export default function PricingPage() {
         <div className="mx-auto max-w-6xl px-4 pt-16 pb-10 text-center sm:px-6">
           <h1 className="text-4xl font-bold tracking-tight text-ink-900 sm:text-5xl">Pricing</h1>
           <p className="mx-auto mt-4 max-w-2xl text-lg text-ink-600">
-            Growth covers 2 websites and Pro covers 3 on a single subscription. Start with the free plan, or subscribe and enter your URL — the AEO automation starts immediately.
+            Growth covers 2 websites, Pro and Agency cover 3 on a single subscription. Agency adds Reddit marketing. Pay monthly, or pay Starter, Growth or Pro yearly and get 2 months free. Start with the free plan, or subscribe and enter your URL — the AEO automation starts immediately.
           </p>
         </div>
       </section>
@@ -83,7 +106,7 @@ export default function PricingPage() {
         <PricingCards />
       </section>
 
-      <section className="mx-auto max-w-4xl px-4 pb-20 sm:px-6">
+      <section className="mx-auto max-w-5xl px-4 pb-20 sm:px-6">
         <h2 className="text-2xl font-bold tracking-tight text-ink-900">Compare plans</h2>
         <div className="mt-6 overflow-x-auto rounded-2xl border border-ink-200 bg-surface">
           <table className="w-full text-left text-sm">

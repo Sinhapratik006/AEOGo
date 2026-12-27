@@ -80,7 +80,7 @@ async function main() {
         select a.id from audits a
         join websites w on w.id = a.website_id
         where a.status = 'queued'
-        order by case w.plan when 'pro' then 0 when 'growth' then 1 else 2 end, a.queued_at
+        order by case w.plan when 'agency' then 0 when 'pro' then 0 when 'growth' then 1 else 2 end, a.queued_at
         limit 1
         for update of a skip locked
       )

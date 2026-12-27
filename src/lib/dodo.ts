@@ -1,6 +1,7 @@
 import DodoPayments from "dodopayments";
-import { AUTOMATION_STATUSES, PLAN_IDS, type PlanId, type WebsiteStatus } from "./constants";
+import { AUTOMATION_STATUSES, BILLING_INTERVALS, PLAN_IDS, type BillingInterval, type PlanId, type WebsiteStatus } from "./constants";
 import { ConfigError } from "./env";
+import { hasYearly, PLANS } from "./plans";
 
 let client: DodoPayments | null = null;
 
@@ -26,22 +27,36 @@ export function getDodo(): DodoPayments {
   return client;
 }
 
-/**
- * Dodo product id for a plan, from DODO_PRODUCT_ID_STARTER / _GROWTH / _PRO. Free never
- * goes through Dodo's checkout. DODO_PRODUCT_ID_FREE is only read to recognise Free
- * subscriptions created before that changed.
- */
-export function productIdForPlan(plan: PlanId): string | null {
-  return process.env[`DODO_PRODUCT_ID_${plan.toUpperCase()}`]?.trim() || null;
+/** "DODO_PRODUCT_ID_GROWTH" for monthly, "DODO_PRODUCT_ID_GROWTH_YEARLY" for yearly. */
+export function productEnvName(plan: PlanId, interval: BillingInterval = "monthly"): string {
+  return `DODO_PRODUCT_ID_${plan.toUpperCase()}${interval === "yearly" ? "_YEARLY" : ""}`;
 }
 
-export function planForProductId(productId: string | null | undefined): PlanId | null {
+/**
+ * Dodo product id for a plan and billing interval, from DODO_PRODUCT_ID_STARTER / _GROWTH /
+ * _PRO / _AGENCY (monthly) and the same names ending in _YEARLY. Free never goes through
+ * Dodo's checkout. DODO_PRODUCT_ID_FREE is only read to recognise Free subscriptions created
+ * before that changed.
+ */
+export function productIdForPlan(plan: PlanId, interval: BillingInterval = "monthly"): string | null {
+  if (interval === "yearly" && !hasYearly(PLANS[plan])) return null;
+  return process.env[productEnvName(plan, interval)]?.trim() || null;
+}
+
+/** The plan and billing interval a Dodo product sells, or null for a product we don't know. */
+export function productInfo(productId: string | null | undefined): { plan: PlanId; interval: BillingInterval } | null {
   if (!productId) return null;
   // Paid plans first, so a product id pasted into two variables never turns a paid plan into Free.
   for (const plan of [...PLAN_IDS].reverse()) {
-    if (productIdForPlan(plan) === productId) return plan;
+    for (const interval of BILLING_INTERVALS) {
+      if (productIdForPlan(plan, interval) === productId) return { plan, interval };
+    }
   }
   return null;
+}
+
+export function planForProductId(productId: string | null | undefined): PlanId | null {
+  return productInfo(productId)?.plan ?? null;
 }
 
 const ENDED = ["cancelled", "expired", "failed"];
@@ -72,7 +87,10 @@ export function missingBillingConfig(): string[] {
   for (const plan of PLAN_IDS) {
     // Optional: without a product, Free needs no checkout.
     if (plan === "free") continue;
-    if (!productIdForPlan(plan)) missing.push(`DODO_PRODUCT_ID_${plan.toUpperCase()}`);
+    for (const interval of BILLING_INTERVALS) {
+      if (interval === "yearly" && !hasYearly(PLANS[plan])) continue;
+      if (!productIdForPlan(plan, interval)) missing.push(productEnvName(plan, interval));
+    }
   }
   return missing;
 }

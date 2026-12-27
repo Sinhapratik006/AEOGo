@@ -3,10 +3,10 @@ import { getDb } from "@/db";
 import { enqueueAudit } from "@/lib/audits";
 import { websites } from "@/db/schema";
 import { cancelFreeSubscription, joinSharedSubscription } from "@/lib/billing";
-import { CHECKOUT_ALLOWED_STATUSES } from "@/lib/constants";
+import { CHECKOUT_ALLOWED_STATUSES, isBillingInterval } from "@/lib/constants";
 import { isFreeWebsite } from "@/lib/dodo";
 import { automationStartedEmail, sendEmailSafely } from "@/lib/email";
-import { isPlanId } from "@/lib/plans";
+import { billingFor, isPlanId, PLANS } from "@/lib/plans";
 import { rateLimit } from "@/lib/rate-limit";
 import {
   assertSameOrigin,
@@ -17,7 +17,7 @@ import {
   tooManyRequests,
   withApi,
 } from "@/lib/server/api";
-import { createCheckoutForWebsite } from "@/lib/server/checkout";
+import { assertProductAvailable, createCheckoutForWebsite } from "@/lib/server/checkout";
 import { findUnstartedFreeWebsite, releaseUnstartedFreeTrial } from "@/lib/server/free-trial";
 import { getOwnedWebsite } from "@/lib/server/websites";
 
@@ -50,6 +50,8 @@ export const POST = withApi(async (req: Request, ctx: RouteContext<"/api/website
     });
     return ok({ websiteId: site.id, status: "active" });
   }
+  const interval = billingFor(PLANS[plan], isBillingInterval(body.interval) ? body.interval : "monthly");
+  assertProductAvailable(plan, interval);
   const limit = await rateLimit(`checkout:user:${user.id}`, 20, 60 * 60);
   if (!limit.ok) throw tooManyRequests(limit.retryAfterSeconds);
 
@@ -63,6 +65,6 @@ export const POST = withApi(async (req: Request, ctx: RouteContext<"/api/website
     await sendEmailSafely(automationStartedEmail(user.email, user.name, site.domain, site.id));
     return ok({ websiteId: site.id, joinedSubscription: true });
   }
-  const checkoutUrl = await createCheckoutForWebsite(user, site, plan);
+  const checkoutUrl = await createCheckoutForWebsite(user, site, plan, interval);
   return ok({ checkoutUrl });
 });

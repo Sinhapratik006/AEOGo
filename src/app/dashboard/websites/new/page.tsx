@@ -40,7 +40,12 @@ async function NewWebsite({ searchParams }: Pick<PageProps<"/dashboard/websites/
           Set {missing.join(", ")} in .env.local. See README for how to create the Dodo Payments products and webhook.
         </Notice>
       )}
-      <AddWebsiteForm initialPlan={plan} initialUrl={url} freeTrialUsed={freeTrialUsed} />
+      <AddWebsiteForm
+        initialPlan={plan}
+        initialInterval={params.billing === "yearly" ? "yearly" : "monthly"}
+        initialUrl={url}
+        freeTrialUsed={freeTrialUsed}
+      />
     </div>
   );
 }

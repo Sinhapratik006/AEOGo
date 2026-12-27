@@ -17,7 +17,7 @@ import { getDb } from "@/db";
 import { audits, githubConnections, repoCommits, websites, type GithubConnection, type Website } from "@/db/schema";
 import { appUrl } from "@/lib/env";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { canUseGithubPullRequests, githubLimits, PLANS } from "@/lib/plans";
+import { canUseGithubPullRequests, githubLimits, PAID_PLAN_NAMES, PLANS } from "@/lib/plans";
 import { requireUser } from "@/lib/server/auth";
 import { GITHUB_SECTION, githubAppConfig, GithubError, installationRepos, type RepoOption } from "@/lib/server/github-app";
 import { listPullRequests, pendingFixes, pullRequestUsage, syncPullRequests } from "@/lib/server/github-pr";
@@ -311,7 +311,7 @@ async function PullRequestsCard({
   } else if (!allowed) {
     body = (
       <p className="text-sm text-ink-600">
-        Included in the Starter, Growth and Pro plans.{" "}
+        Included in the {PAID_PLAN_NAMES} plans.{" "}
         <Link href={`/dashboard/websites/${site.id}#upgrade`} className="font-medium text-aurora-600 hover:underline">
           Upgrade this website
         </Link>

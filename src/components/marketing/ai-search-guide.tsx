@@ -19,7 +19,7 @@ const CONTENTS = [
 
 const FACTS: Array<{ term: string; value: string }> = [
   { term: "Audits", value: "AEO, SEO and GEO, scored separately" },
-  { term: "Price", value: `Free plan, then $${PLANS.starter.priceMonthly} to $${PLANS.pro.priceMonthly} per month` },
+  { term: "Price", value: `Free plan, then $${PLANS.starter.priceMonthly} to $${PLANS.agency.priceMonthly} per month, with 2 months free when Starter, Growth or Pro is paid yearly` },
   { term: "First report", value: "Usually ready in 5 to 15 minutes" },
   { term: "Works with", value: "Any public website, on any platform" },
   { term: "Site access", value: "None. You review and publish every fix" },

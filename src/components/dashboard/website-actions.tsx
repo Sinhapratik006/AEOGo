@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { api, errorMessage } from "@/lib/client/api";
-import type { PlanId } from "@/lib/constants";
+import type { BillingInterval, PlanId } from "@/lib/constants";
+import { hasYearly, PLAN_LIST } from "@/lib/plans";
+import { BillingToggle } from "../billing-toggle";
 import { Spinner } from "../form";
 import { buttonClasses, cn } from "../ui";
 
@@ -93,19 +95,22 @@ export function CheckoutButton({
   label,
   variant = "primary",
   plan,
+  interval,
 }: {
   websiteId: string;
   label: string;
   variant?: Variant;
   /** Plan to buy. Defaults to the plan the website is already on. */
   plan?: PlanId;
+  /** Billing interval to buy. Defaults to monthly. */
+  interval?: BillingInterval;
 }) {
   return (
     <ActionButton
       variant={variant}
       onAction={async () => {
-        const res = await api<{ checkoutUrl?: string }>(`/api/websites/${websiteId}/checkout`, { body: { plan } });
-        // No checkout URL: the website joined a free slot of an existing Growth/Pro plan.
+        const res = await api<{ checkoutUrl?: string }>(`/api/websites/${websiteId}/checkout`, { body: { plan, interval } });
+        // No checkout URL: the website joined a free slot of an existing multi-website plan.
         if (!res.checkoutUrl) {
           window.location.reload();
           return;
@@ -191,5 +196,27 @@ export function ExportLink({ auditId }: { auditId: string }) {
     <a href={`/api/audits/${auditId}/export`} className={cn(buttonClasses("secondary", "sm"))} download>
       Export CSV
     </a>
+  );
+}
+
+/** Upgrade buttons for a Free website: one per paid plan, monthly or yearly. */
+export function UpgradeChoices({ websiteId }: { websiteId: string }) {
+  const [interval, setBilling] = useState<BillingInterval>("monthly");
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <BillingToggle value={interval} onChange={setBilling} />
+      <div className="flex flex-wrap gap-2">
+        {PLAN_LIST.filter((p) => p.priceMonthly > 0 && (interval === "monthly" || hasYearly(p))).map((p) => (
+          <CheckoutButton
+            key={`${p.id}-${interval}`}
+            websiteId={websiteId}
+            plan={p.id}
+            interval={interval}
+            label={`${p.name} · ${interval === "yearly" ? `$${p.priceYearly.toLocaleString("en-US")}/yr` : `$${p.priceMonthly}/mo`}`}
+            variant={p.highlighted ? "primary" : "secondary"}
+          />
+        ))}
+      </div>
+    </div>
   );
 }

@@ -4,7 +4,7 @@ import { SignupForm } from "@/components/auth/signup-form";
 import { JsonLd } from "@/components/ui";
 import { appUrl } from "@/lib/env";
 import { authPageJsonLd, authPageMetadata } from "@/lib/page-metadata";
-import { isPlanId, PLANS } from "@/lib/plans";
+import { hasYearly, isPlanId, PLANS } from "@/lib/plans";
 import { getCurrentUser } from "@/lib/server/auth";
 import { safeNextPath } from "@/lib/url";
 import { AuthFormFallback } from "../auth-fallback";
@@ -30,11 +30,12 @@ export default function SignupPage({ searchParams }: PageProps<"/signup">) {
 }
 
 async function PlanNote({ searchParams }: Pick<PageProps<"/signup">, "searchParams">) {
-  const { plan } = await searchParams;
+  const { plan, billing } = await searchParams;
+  const yearly = billing === "yearly" && isPlanId(plan) && hasYearly(PLANS[plan]);
   return (
     <p className="mt-1 mb-6 text-sm text-ink-600">
       {isPlanId(plan)
-        ? `You picked the ${PLANS[plan].name} plan. Next, you'll add your website and check out.`
+        ? `You picked the ${PLANS[plan].name} plan${yearly ? ", billed yearly" : ""}. Next, you'll add your website and check out.`
         : "Next, you'll add your website and choose a plan."}
     </p>
   );
@@ -44,7 +45,8 @@ async function SignupGate({ searchParams }: Pick<PageProps<"/signup">, "searchPa
   const params = await searchParams;
   const plan = isPlanId(params.plan) ? params.plan : null;
   const destination =
-    safeNextPath(params.next) ?? (plan ? `/dashboard/websites/new?plan=${plan}` : "/dashboard/websites/new");
+    safeNextPath(params.next) ??
+    (plan ? `/dashboard/websites/new?plan=${plan}${params.billing === "yearly" && hasYearly(PLANS[plan]) ? "&billing=yearly" : ""}` : "/dashboard/websites/new");
   if (await getCurrentUser()) redirect(destination);
   return <SignupForm destination={destination} loginHref={`/login?next=${encodeURIComponent(destination)}`} />;
 }

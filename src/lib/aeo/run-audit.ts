@@ -170,6 +170,7 @@ async function runGrowthPlan(auditId: string, website: Website, plan: Plan, craw
         namedCompetitors: trackingForPlan(website, plan).competitors,
         homepageText: crawl.homepage?.textExcerpt ?? "",
         pages: crawl.pages,
+        redditPosts: plan.redditPosts,
       },
       previous,
     );

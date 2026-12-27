@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { CopyButton, DraftActions } from "@/components/dashboard/draft-actions";
-import { CheckoutButton, ManageBillingButton, ResumePlanButton } from "@/components/dashboard/website-actions";
+import { CheckoutButton, ManageBillingButton, ResumePlanButton, UpgradeChoices } from "@/components/dashboard/website-actions";
 import Link from "next/link";
 import { Badge, Card, CheckIcon, cn, EmptyState, Notice, ScoreRing, scoreColor, SeverityBadge } from "@/components/ui";
 import { getDb } from "@/db";
@@ -27,7 +27,6 @@ import type { ReactNode } from "react";
 import type { DraftField, Severity } from "@/lib/constants";
 import { isFreeWebsite } from "@/lib/dodo";
 import { formatDate, formatDateTime, formatDuration } from "@/lib/format";
-import { PLAN_LIST } from "@/lib/plans";
 import { reviewerName, ScoreBreakdown } from "./score-breakdown";
 import { CompetitorStandings } from "./tracking-tab";
 
@@ -82,15 +81,7 @@ export function StatusBanner({ site, checkoutCancelled }: { site: Website; check
           <div id="upgrade" className="scroll-mt-24">
             <Notice
               title={checkoutCancelled ? "Checkout was cancelled. You're still on the Free plan." : "You're on the Free plan"}
-              action={PLAN_LIST.filter((p) => p.id !== "free").map((p) => (
-                <CheckoutButton
-                  key={p.id}
-                  websiteId={site.id}
-                  plan={p.id}
-                  label={`${p.name} · $${p.priceMonthly}/mo`}
-                  variant={p.highlighted ? "primary" : "secondary"}
-                />
-              ))}
+              action={<UpgradeChoices websiteId={site.id} />}
             >
               Upgrade this website to unlock every fix. Your history stays, and a new audit starts right after payment.{" "}
               <Link href="/pricing" className="font-semibold hover:underline">

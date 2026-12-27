@@ -3,10 +3,25 @@ import { APIError as DodoAPIError } from "dodopayments";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { checkoutSessions, websites } from "@/db/schema";
-import type { PlanId } from "@/lib/constants";
-import { getDodo, productIdForPlan } from "@/lib/dodo";
+import type { BillingInterval, PlanId } from "@/lib/constants";
+import { getDodo, productEnvName, productIdForPlan } from "@/lib/dodo";
 import { appUrl, ConfigError } from "@/lib/env";
+import { HttpError } from "./api";
 import type { SessionUser } from "./session";
+
+/**
+ * Throws unless the plan can be bought with this billing interval. A missing yearly product is
+ * a plain "not available yet" for the customer; a missing monthly one is a server setup error.
+ */
+export function assertProductAvailable(plan: PlanId, interval: BillingInterval): void {
+  if (productIdForPlan(plan, interval)) return;
+  if (interval === "yearly") {
+    throw new HttpError(503, "YEARLY_UNAVAILABLE", "Yearly billing isn't available for this plan yet. Choose monthly billing instead.", {
+      field: "interval",
+    });
+  }
+  throw new ConfigError(`${productEnvName(plan, interval)} is not set`);
+}
 
 /**
  * Creates a Dodo hosted checkout for one website subscription and records the
@@ -16,9 +31,10 @@ export async function createCheckoutForWebsite(
   user: SessionUser,
   website: { id: string; domain: string; url: string },
   plan: PlanId,
+  interval: BillingInterval = "monthly",
 ): Promise<string> {
-  const productId = productIdForPlan(plan);
-  if (!productId) throw new ConfigError(`DODO_PRODUCT_ID_${plan.toUpperCase()} is not set`);
+  assertProductAvailable(plan, interval);
+  const productId = productIdForPlan(plan, interval)!;
 
   const base = appUrl();
   const params = {
@@ -31,6 +47,7 @@ export async function createCheckoutForWebsite(
       website_id: website.id,
       user_id: user.id,
       plan,
+      billing_interval: interval,
       website_domain: website.domain,
       website_url: website.url,
     },

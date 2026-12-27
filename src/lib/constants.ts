@@ -1,8 +1,16 @@
 // Shared, dependency-free constants. Safe to import from the DB schema, the
 // proxy, client components and the worker.
 
-export const PLAN_IDS = ["free", "starter", "growth", "pro"] as const;
+export const PLAN_IDS = ["free", "starter", "growth", "pro", "agency"] as const;
 export type PlanId = (typeof PLAN_IDS)[number];
+
+/** How often a paid plan is billed. Each plan has one Dodo product per interval. */
+export const BILLING_INTERVALS = ["monthly", "yearly"] as const;
+export type BillingInterval = (typeof BILLING_INTERVALS)[number];
+
+export function isBillingInterval(value: unknown): value is BillingInterval {
+  return typeof value === "string" && (BILLING_INTERVALS as readonly string[]).includes(value);
+}
 
 export const WEBSITE_STATUSES = [
   "pending_payment",

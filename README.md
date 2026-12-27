@@ -44,11 +44,20 @@ worker is running.
 Start in **test mode** (`DODO_PAYMENTS_ENVIRONMENT=test_mode`) and switch to `live_mode`
 when you're ready to take real payments.
 
-1. **Products** (Dashboard → Products → Create): create three **subscription** products,
-   e.g. "CrawlSite.si Starter" $9, "CrawlSite.si Growth" $29, "CrawlSite.si Pro" $79, billed every 1 month.
+1. **Products** (Dashboard → Products → Create): create seven **subscription** products: a
+   monthly one for each paid plan and a yearly one for Starter, Growth and Pro:
+
+   | Plan | Monthly product (billed every 1 month) | Yearly product (billed every 1 year) |
+   |---|---|---|
+   | Starter | $9 → `DODO_PRODUCT_ID_STARTER` | $90 → `DODO_PRODUCT_ID_STARTER_YEARLY` |
+   | Growth | $29 → `DODO_PRODUCT_ID_GROWTH` | $290 → `DODO_PRODUCT_ID_GROWTH_YEARLY` |
+   | Pro | $79 → `DODO_PRODUCT_ID_PRO` | $790 → `DODO_PRODUCT_ID_PRO_YEARLY` |
+   | Agency | $800 → `DODO_PRODUCT_ID_AGENCY` | none: Agency is billed monthly only |
+
    Set the **subscription period longer than the billing frequency** (e.g. 10 years). If
    they're equal, Dodo ends the subscription after a single charge. Copy each product id
-   (`pdt_...`) into `DODO_PRODUCT_ID_STARTER`, `DODO_PRODUCT_ID_GROWTH` and `DODO_PRODUCT_ID_PRO`.
+   (`pdt_...`) into the variable above. Until a yearly product is set, customers who pick
+   yearly billing for that plan are asked to choose monthly instead.
    The Free plan needs no product: Free websites activate immediately, without a checkout.
    Product ids differ between test and live mode, so use the ones from the mode you're running.
 2. **API key** (Developer → API Keys): put it in `DODO_PAYMENTS_API_KEY`.
