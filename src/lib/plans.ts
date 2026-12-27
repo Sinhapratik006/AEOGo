@@ -50,6 +50,10 @@ export interface Plan {
   githubPullRequestsPerMonth: number;
   /** Page files AI may add new content to in one pull request. */
   aiPagesPerPullRequest: number;
+  /** Keywords the AI keyword generator finds for the website in each run. 0: not included. */
+  keywordsPerRun: number;
+  /** Pages that get keyword fixes (title, description, keyword section) in each run. */
+  keywordPagesPerRun: number;
   /** Ready-to-edit Reddit posts (with subreddits and an account warm-up plan) in each growth plan. 0: not included. */
   redditPosts: number;
   highlighted?: boolean;
@@ -86,6 +90,8 @@ const PRO_LIMITS: Omit<Plan, "features"> = {
   githubPullRequestsPerMonth: 40,
   aiPagesPerPullRequest: 25,
   redditPosts: 0,
+  keywordsPerRun: 100,
+  keywordPagesPerRun: 30,
   searchAnswersPerDay: 150,
 };
 
@@ -117,6 +123,8 @@ export const PLANS: Record<PlanId, Plan> = {
     githubPullRequestsPerMonth: 0,
     aiPagesPerPullRequest: 0,
     redditPosts: 0,
+    keywordsPerRun: 0,
+    keywordPagesPerRun: 0,
     searchAnswersPerDay: 0,
     features: [
       "1 website, up to 10 pages per audit",
@@ -158,6 +166,8 @@ export const PLANS: Record<PlanId, Plan> = {
     githubPullRequestsPerMonth: 4,
     aiPagesPerPullRequest: 3,
     redditPosts: 0,
+    keywordsPerRun: 25,
+    keywordPagesPerRun: 5,
     searchAnswersPerDay: 20,
     features: [],
   },
@@ -188,6 +198,8 @@ export const PLANS: Record<PlanId, Plan> = {
     githubPullRequestsPerMonth: 12,
     aiPagesPerPullRequest: 10,
     redditPosts: 0,
+    keywordsPerRun: 50,
+    keywordPagesPerRun: 15,
     searchAnswersPerDay: 50,
     highlighted: true,
     features: [],
@@ -228,8 +240,9 @@ function paidFeatures(p: Plan, extras: string[] = []): string[] {
     `Claude AI content review of ${p.aiReviewPages} key pages`,
     `${growthPlan}: competitors, best platforms to market on, ready-to-edit posts & content ideas`,
     "Brand vision: every fix to make AI describe you the way you want",
+    `AI keyword generator: ${p.keywordsPerRun} keywords for your niche every week, each matched to the page that should rank, with new titles, descriptions and content written for ${p.keywordPagesPerRun} pages`,
     `SEO analytics: your Google Search Console clicks, rankings and searches, with ${p.searchAnswersPerDay} AI page fixes a day, exported as CSV`,
-    `${p.githubPullRequestsPerMonth} GitHub pull requests a month: crawlsite-si[bot] puts your fixes in the code, with AI adding new content to ${p.aiPagesPerPullRequest} pages each`,
+    `${p.githubPullRequestsPerMonth} GitHub pull requests a month: crawlsite-si[bot] puts every fix in your code, keyword fixes included, with AI adding new content to ${p.aiPagesPerPullRequest} pages each`,
     `GitHub commit checks: a dated AEO, SEO & GEO fix list, up to ${p.commitAuditsPerDay} a day`,
     "Weekly progress email: problems fixed, AI answers won & lost",
     `Core Web Vitals on ${p.speedChecks} key pages`,

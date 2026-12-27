@@ -109,12 +109,13 @@ const SITE_FIX_META: Record<string, { title: string; where: string }> = {
 };
 const SITE_FIELDS: DraftField[] = ["robots_txt", "llms_txt", "jsonld"];
 
-const CONTENT_FIELDS: DraftField[] = ["answer_summary", "faq"];
+const CONTENT_FIELDS: DraftField[] = ["answer_summary", "keyword_section", "faq"];
 const PAGE_FIELD_LABEL: Partial<Record<DraftField, string>> = {
   title: "Title",
   description: "Meta description",
   answer_summary: "Answer-first summary (add right under the H1)",
   faq: "FAQ section + FAQPage schema (add near the end of the page)",
+  keyword_section: "Keyword section (add to the main content, before the FAQ)",
 };
 
 /** Shown when a fix was marked applied before the latest audit, yet that audit still found the problem. */
@@ -135,7 +136,7 @@ function ContentFieldRow({ draft, auditFinishedAt }: { draft: Draft; auditFinish
         <span className="text-xs font-semibold tracking-wide text-ink-500 uppercase">{PAGE_FIELD_LABEL[draft.field]}</span>
         {draft.status === "approved" && <Badge tone="green">Applied</Badge>}
       </div>
-      {draft.field === "faq" ? (
+      {draft.field === "faq" || draft.field === "keyword_section" ? (
         <pre className="max-h-72 overflow-auto rounded-lg bg-canvas p-3 text-xs leading-relaxed text-aurora-800 ring-1 ring-inset ring-ink-200">
           <code>{draft.proposed}</code>
         </pre>

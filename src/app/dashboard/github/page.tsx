@@ -4,6 +4,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import {
+  AutoPullRequestSwitch,
   DisconnectGithubButton,
   DisconnectRepoButton,
   OpenPullRequestButton,
@@ -50,6 +51,7 @@ const FIELD_LABEL: Record<string, string> = {
   jsonld: "Schema markup",
   answer_summary: "Answer-first summary",
   faq: "FAQ section",
+  keyword_section: "Keyword section",
 };
 
 function ManualList({ items }: { items: Array<{ field: string; url: string; reason: string }> }) {
@@ -183,9 +185,10 @@ async function GithubSection({ searchParams }: Pick<PageProps<"/dashboard/github
       <section className="space-y-2 text-sm text-ink-600">
         <h2 className="text-lg font-semibold text-ink-900">How it works</h2>
         <ol className="list-decimal space-y-1 pl-5">
-          <li>Each audit writes fixes for your site: titles, descriptions, robots.txt, llms.txt, schema and content.</li>
+          <li>Each audit writes fixes for your site: titles, descriptions, keyword fixes, robots.txt, llms.txt, schema and content.</li>
           <li>
-            Click <strong>Open pull request</strong>. CrawlSite.si changes the text where each fix belongs, has AI write new page
+            As soon as the audit finishes, <strong>crawlsite-si[bot]</strong> opens a pull request with them (or click{" "}
+            <strong>Open pull request</strong> yourself, if automatic pull requests are off). CrawlSite.si changes the text where each fix belongs, has AI write new page
             content into the page&apos;s file, and opens a pull request from <strong>crawlsite-si[bot]</strong>. Anything it
             can&apos;t place safely is listed in the pull request for your developer.
           </li>
@@ -357,12 +360,14 @@ async function PullRequestsCard({
           </Link>
           <DisconnectRepoButton websiteId={site.id} />
         </div>
+        <AutoPullRequestSwitch websiteId={site.id} on={site.githubAutoPullRequests} />
         {busy ? (
           <div className="flex items-start gap-3 rounded-lg bg-aurora-50 p-3 text-sm text-aurora-900 ring-1 ring-aurora-200" role="status">
             <Spinner />
             <div>
               <p className="font-medium">
-                crawlsite-si[bot] is {busy.state === "queued" ? "about to start" : "preparing your pull request"}…
+                crawlsite-si[bot] is {busy.state === "queued" ? "about to start" : "preparing your pull request"}
+                {busy.automatic ? " after your latest audit" : ""}…
               </p>
               <p className="mt-0.5 text-aurora-800">
                 It&apos;s reading {site.githubRepo}, changing the code and having AI place new content. This usually takes one to two
@@ -429,6 +434,7 @@ async function PullRequestsCard({
                 </a>
                 <span className="flex items-center gap-2 text-xs text-ink-500">
                   {formatDate(p.createdAt)}
+                  {p.automatic && <Badge tone="indigo">automatic</Badge>}
                   <Badge tone={STATE_TONE[p.state]}>{p.state}</Badge>
                 </span>
               </li>

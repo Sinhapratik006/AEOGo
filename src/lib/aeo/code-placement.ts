@@ -9,9 +9,23 @@ import { ask } from "./visibility";
 /** Files larger than this aren't sent: too big to edit reliably. */
 export const MAX_PLACEMENT_FILE_CHARS = 60_000;
 
+/** Fix types AI writes into a page's source file. */
+export const PLACEABLE_FIELDS = ["answer_summary", "faq", "keyword_section"] as const;
+export type PlaceableField = (typeof PLACEABLE_FIELDS)[number];
+
+export function isPlaceableField(field: string): field is PlaceableField {
+  return (PLACEABLE_FIELDS as readonly string[]).includes(field);
+}
+
+const BLOCK_TYPE: Record<PlaceableField, string> = {
+  answer_summary: "Answer-first summary",
+  faq: "FAQ section",
+  keyword_section: "Keyword section",
+};
+
 export interface ContentToPlace {
   id: string;
-  field: "answer_summary" | "faq";
+  field: PlaceableField;
   proposed: string;
 }
 
@@ -33,6 +47,7 @@ How to write the content:
 Where to put it:
 - Answer-first summary (answer_summary): directly after the page's main heading (h1). If the heading comes from a layout or a component prop, make it the first content inside the page's main body.
 - FAQ section (faq): near the end of the main content, before any closing call to action, contact block or footer.
+- Keyword section (keyword_section): inside the main content, after the opening content (and after any answer-first summary), before any FAQ section, closing call to action, contact block or footer.
 
 If this file doesn't render the page, or you can't place a block safely, return no edits for it and say why in "note".`;
 
@@ -67,7 +82,7 @@ export async function placeContentInFile(input: {
   blocks: ContentToPlace[];
 }): Promise<PlacementResult> {
   const blocks = input.blocks
-    .map((b) => `<block id="${b.id}" type="${b.field === "faq" ? "FAQ section" : "Answer-first summary"}">\n${b.proposed}\n</block>`)
+    .map((b) => `<block id="${b.id}" type="${BLOCK_TYPE[b.field]}">\n${b.proposed}\n</block>`)
     .join("\n\n");
   const res = await ask({
     system: PROMPT,

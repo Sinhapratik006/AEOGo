@@ -1,0 +1,2 @@
+ALTER TABLE "github_pull_requests" ADD COLUMN "automatic" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "websites" ADD COLUMN "github_auto_pull_requests" boolean DEFAULT true NOT NULL;

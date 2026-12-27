@@ -15,6 +15,10 @@ import { reviewContent } from "./ai-review";
 import { crawlSite, type CrawlResult } from "./crawl";
 import { writeGrowthPlan } from "./growth";
 import type { GrowthPlan } from "./growth-plan";
+import type { KeywordPlan } from "./keyword-plan";
+import { generateKeywords, pagesToFix, writeKeywordPageFix, type KeywordInput } from "./keywords";
+import { fetchPerformance } from "../server/search-console";
+import { autoQueuePullRequest } from "../server/github-pr";
 import { AEO_CODES, issueInfo } from "./issues";
 import { measureSpeed } from "./pagespeed";
 import { isReportDue } from "./progress";
@@ -444,6 +448,10 @@ async function executeAudit(auditId: string, website: Website, trigger: AuditTri
     (await writeSiteFixes(auditId, website, crawl)) +
     (await writeMetaDrafts(auditId, website, plan, crawl, beat)) +
     (await writeContentDrafts(auditId, website, plan, crawl, customerQuestions, beat));
+  // After the other fixes, so a page's keyword title and description replace a generic one.
+  await beat(crawl.pagesCrawled, "Finding your best keywords", true);
+  const keywordResult = await runKeywords(auditId, website, plan, crawl, visibility, customerQuestions, trigger === "commit", beat);
+  const allDraftsCreated = draftsCreated + keywordResult.drafts;
 
   const fixList = await currentFixList(auditId, website.id);
   const finishedAt = new Date();
@@ -459,12 +467,13 @@ async function executeAudit(auditId: string, website: Website, trigger: AuditTri
         issuesHigh: counts.high,
         issuesMedium: counts.medium,
         issuesLow: counts.low,
-        draftsCreated,
+        draftsCreated: allDraftsCreated,
         score,
         seoScore: scoring.pillars.seo.final,
         geoScore: scoring.pillars.geo.final,
         scoring,
         growth,
+        keywords: keywordResult.plan,
         visionCheck,
         fixList,
         visibility,
@@ -485,6 +494,12 @@ async function executeAudit(auditId: string, website: Website, trigger: AuditTri
       .where(eq(websites.id, website.id));
     return true;
   });
+
+  if (completed) {
+    // crawlsite-si[bot] opens a pull request with the new fixes, if the website is set up for it.
+    const auto = await autoQueuePullRequest(website.id);
+    if (auto === "queued") console.log(`[audit ${auditId}] queued an automatic pull request for ${website.domain}`);
+  }
 
   if (completed && !website.lastAuditAt) {
     const [owner] = await db.select({ email: users.email, name: users.name }).from(users).where(eq(users.id, website.userId));
@@ -741,6 +756,129 @@ async function writeMetaDrafts(auditId: string, website: Website, plan: Plan, cr
     }
   });
   return created;
+}
+
+/** Real Search Console queries for the website, when connected. Never throws: keywords work without them. */
+async function searchQueriesFor(website: Website): Promise<KeywordInput["searchQueries"]> {
+  if (!website.searchConsoleProperty) return [];
+  try {
+    const perf = await fetchPerformance(website.userId, website.searchConsoleProperty, 90);
+    return perf.queries
+      .filter((q) => q.query && q.impressions > 0)
+      .sort((a, b) => b.impressions - a.impressions)
+      .slice(0, 150)
+      .map((q) => ({ query: q.query, clicks: q.clicks, impressions: q.impressions, position: q.position }));
+  } catch (err) {
+    console.warn(`[keywords] Search Console queries unavailable for ${website.domain}:`, (err as Error).message);
+    return [];
+  }
+}
+
+/**
+ * The AI keyword generator (paid plans): finds the keywords the website can rank for and writes
+ * title, description and keyword-section fixes for the pages that should rank. Keeps the previous
+ * list (and its fixes) while it's under a week old. Never throws: a failure keeps the last list.
+ */
+async function runKeywords(
+  auditId: string,
+  website: Website,
+  plan: Plan,
+  crawl: CrawlResult,
+  visibility: VisibilityReport,
+  customerQuestions: string[],
+  skipNew: boolean,
+  beat: Beat,
+): Promise<{ plan: KeywordPlan | null; drafts: number }> {
+  const db = getDb();
+  const [last] = await db
+    .select({ keywords: audits.keywords })
+    .from(audits)
+    .where(and(eq(audits.websiteId, website.id), eq(audits.status, "completed"), sql`${audits.keywords} is not null`))
+    .orderBy(desc(audits.finishedAt))
+    .limit(1);
+  const previous = last?.keywords ?? null;
+  if (!aiEnabled() || plan.keywordsPerRun <= 0) return { plan: null, drafts: 0 };
+  if (skipNew) return { plan: previous, drafts: 0 };
+
+  let result: { plan: KeywordPlan; fresh: boolean };
+  try {
+    result = await generateKeywords(
+      {
+        domain: website.domain.replace(/^www\./, ""),
+        brand: visibility.brand ?? "",
+        offering: visibility.offering ?? "",
+        homepageText: crawl.homepage?.textExcerpt ?? "",
+        pages: crawl.pages.map((p) => ({ url: p.url, title: p.title, description: p.description })),
+        customerQuestions,
+        searchQueries: await searchQueriesFor(website),
+        count: plan.keywordsPerRun,
+      },
+      previous,
+    );
+  } catch (err) {
+    console.error(`[audit ${auditId}] keyword generator failed`, err);
+    return { plan: previous, drafts: 0 };
+  }
+  if (!result.fresh) return { plan: result.plan, drafts: 0 };
+
+  const targets = pagesToFix(result.plan.keywords, plan.keywordPagesPerRun);
+  const rows = targets.length
+    ? await db
+        .select({ url: pages.url, title: pages.title, description: pages.description, text: pages.textExcerpt })
+        .from(pages)
+        .where(and(eq(pages.auditId, auditId), inArray(pages.url, targets.map((t) => t.url))))
+    : [];
+  const byUrl = new Map(rows.map((r) => [r.url, r]));
+  const fixedPages: string[] = [];
+  let consecutiveErrors = 0;
+  let stop = false;
+  await runPool(targets, 3, async (target) => {
+    const page = byUrl.get(target.url);
+    if (stop || !page?.text) return;
+    try {
+      const fix = await writeKeywordPageFix({
+        url: target.url,
+        title: page.title ?? "",
+        description: page.description ?? "",
+        text: page.text,
+        keywords: target.keywords,
+      });
+      consecutiveErrors = 0;
+      const needsReview = fix.unsupportedClaims.length > 0;
+      const base = `Targets the keyword "${target.keywords[0]}"${target.keywords.length > 1 ? ` (also ${target.keywords.slice(1).map((k) => `"${k}"`).join(", ")})` : ""}. ${fix.rationale}`.trim();
+      const rationale = needsReview
+        ? `${base} Review before publishing: may contain unsupported claims (${fix.unsupportedClaims.join("; ")}).`
+        : base;
+      const values: Array<typeof drafts.$inferInsert> = [
+        { websiteId: website.id, auditId, url: target.url, field: "title", currentValue: page.title || null, proposed: fix.title, rationale, needsReview },
+        { websiteId: website.id, auditId, url: target.url, field: "description", currentValue: page.description || null, proposed: fix.description, rationale, needsReview },
+      ];
+      if (fix.section) {
+        // currentValue holds the start of the page text, which helps find the page's source file.
+        values.push({ websiteId: website.id, auditId, url: target.url, field: "keyword_section", currentValue: page.text.slice(0, 300), proposed: fix.section, rationale, needsReview });
+      }
+      const fields = values.map((v) => v.field as DraftField);
+      await db.transaction(async (tx) => {
+        await tx
+          .delete(drafts)
+          .where(and(eq(drafts.websiteId, website.id), eq(drafts.url, target.url), inArray(drafts.field, fields), eq(drafts.status, "draft")));
+        await tx.insert(drafts).values(values);
+      });
+      fixedPages.push(target.url);
+      if (!(await beat(crawl.pagesCrawled, `Writing keyword fixes (${fixedPages.length}/${targets.length})`))) stop = true;
+    } catch (err) {
+      if (err instanceof AiAuthError) {
+        stop = true;
+        return;
+      }
+      consecutiveErrors++;
+      console.warn(`[audit ${auditId}] keyword fix failed for ${target.url}:`, (err as Error).message);
+      if (consecutiveErrors >= 5) stop = true;
+    }
+  });
+  // Every page fix failed (an AI outage, say): keep the keywords, but let the next audit try again.
+  const retry = targets.length > 0 && fixedPages.length === 0;
+  return { plan: { ...result.plan, fixedPages, ...(retry ? { fingerprint: "" } : {}) }, drafts: fixedPages.length };
 }
 
 /** Words of visible text a page needs before an answer summary or FAQ is worth writing. */

@@ -13,7 +13,16 @@ export const PATCH = withApi(async (req: Request, ctx: RouteContext<"/api/websit
   const { id } = await ctx.params;
   const site = await getOwnedWebsite(user.id, id);
   if (!canUseGithubPullRequests(site.plan, user.isAdmin)) throw new HttpError(403, "PLAN_REQUIRED", GITHUB_PLAN_MESSAGE);
-  const repo = str((await readJsonBody(req)).repo, 201);
+  const body = await readJsonBody(req);
+  if (typeof body.autoPullRequests === "boolean" && body.repo === undefined) {
+    // Turns automatic pull requests after each audit on or off.
+    await getDb()
+      .update(websites)
+      .set({ githubAutoPullRequests: body.autoPullRequests, updatedAt: new Date() })
+      .where(eq(websites.id, site.id));
+    return ok({ autoPullRequests: body.autoPullRequests });
+  }
+  const repo = str(body.repo, 201);
   if (!isRepoName(repo)) throw new HttpError(400, "VALIDATION_ERROR", "Choose a repository.", { field: "repo" });
 
   const [conn] = await getDb().select().from(githubConnections).where(eq(githubConnections.userId, user.id));

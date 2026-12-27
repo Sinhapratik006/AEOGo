@@ -138,3 +138,53 @@ export function DisconnectGithubButton() {
     </button>
   );
 }
+
+/** Switch: crawlsite-si[bot] opens a pull request with the new fixes after each audit. */
+export function AutoPullRequestSwitch({ websiteId, on }: { websiteId: string; on: boolean }) {
+  const router = useRouter();
+  const [value, setValue] = useState(on);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function toggle() {
+    const next = !value;
+    setPending(true);
+    setError(null);
+    setValue(next);
+    try {
+      await api(`/api/websites/${websiteId}/github`, { method: "PATCH", body: { autoPullRequests: next } });
+      router.refresh();
+    } catch (err) {
+      setValue(!next);
+      setError(errorMessage(err));
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <div className="space-y-1">
+      <label className="flex cursor-pointer items-start gap-3 text-sm">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={value}
+          onClick={toggle}
+          disabled={pending}
+          className={cn(
+            "relative mt-0.5 inline-flex h-5 w-9 shrink-0 items-center rounded-full transition",
+            value ? "bg-accent" : "bg-ink-300",
+          )}
+        >
+          <span className={cn("inline-block h-4 w-4 rounded-full bg-white shadow transition", value ? "translate-x-4" : "translate-x-0.5")} />
+        </button>
+        <span>
+          <span className="font-medium text-ink-900">Open a pull request automatically after each audit</span>
+          <span className="block text-ink-500">
+            crawlsite-si[bot] sends the new fixes, keyword fixes included, as soon as an audit finishes. One pull request is open at a
+            time, within your monthly allowance.
+          </span>
+        </span>
+      </label>
+      {error && <p className="text-sm text-red-600">{error}</p>}
+    </div>
+  );
+}

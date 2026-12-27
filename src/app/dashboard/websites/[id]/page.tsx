@@ -25,6 +25,7 @@ import { requireUser } from "@/lib/server/auth";
 import { ChecksTab, FixesTab, HistoryTab, PagesTab, ScoreCards, StatusBanner, VisibilityTab } from "./sections";
 import { GithubLink } from "./github-link";
 import { GrowthTab } from "./growth-tab";
+import { KeywordsTab } from "./keywords-tab";
 import { ProgressTab } from "./progress-tab";
 import { TimelineTab } from "./timeline-tab";
 import { TrackingTab } from "./tracking-tab";
@@ -35,6 +36,7 @@ export const metadata: Metadata = { title: "Website" };
 
 const TABS = [
   { id: "growth", label: "Growth plan" },
+  { id: "keywords", label: "Keywords" },
   { id: "vision", label: "How AI sees you" },
   { id: "visibility", label: "Real visibility" },
   { id: "progress", label: "Progress" },
@@ -268,6 +270,7 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
               <ChecksTab kind={tab} audit={latestCompleted} websiteId={site.id} />
             )}
             {tab === "growth" && <GrowthTab site={site} audit={latestCompleted} />}
+            {tab === "keywords" && <KeywordsTab site={site} audit={latestCompleted} />}
             {tab === "vision" && <VisionTab site={site} audit={latestCompleted} />}
             {tab === "visibility" && <VisibilityTab audit={latestCompleted} previous={previousCompleted} canCompare={plan.maxCompetitors > 0} />}
             {tab === "progress" && <ProgressTab site={site} audit={latestCompleted} previous={previousCompleted} />}

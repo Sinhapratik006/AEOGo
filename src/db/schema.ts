@@ -15,6 +15,7 @@ import {
 import type { BrandVision, VisionCheck } from "../lib/aeo/brand-vision";
 import type { FixList } from "../lib/aeo/fix-list";
 import type { GrowthPlan } from "../lib/aeo/growth-plan";
+import type { KeywordPlan } from "../lib/aeo/keyword-plan";
 import type { Scoring } from "../lib/aeo/scoring";
 import type { VisibilityReport } from "../lib/aeo/visibility";
 import type {
@@ -146,6 +147,8 @@ export const websites = pgTable(
     githubRepo: text("github_repo"),
     /** The GitHub App installation that can write to `githubRepo`. */
     githubInstallationId: text("github_installation_id"),
+    /** crawlsite-si[bot] opens a pull request with the new fixes after each audit. */
+    githubAutoPullRequests: boolean("github_auto_pull_requests").notNull().default(true),
     /** Customer-chosen questions to ask AI search. Null: the AI picks them. */
     trackedQuestions: jsonb("tracked_questions").$type<string[]>(),
     /** Competitor domains to compare citations with. */
@@ -267,6 +270,8 @@ export const audits = pgTable(
     scoring: jsonb("scoring").$type<Scoring>(),
     /** Competitors, marketing platforms and content ideas. Null when none has been written yet. */
     growth: jsonb("growth").$type<GrowthPlan>(),
+    /** AI keyword generator results (paid plans). */
+    keywords: jsonb("keywords").$type<KeywordPlan>(),
     /** How AI describes the business compared with its vision. Null when no vision was set. */
     visionCheck: jsonb("vision_check").$type<VisionCheck>(),
     /** The fixes needed at the time, for the timeline. Null for audits from before it existed. */
@@ -446,6 +451,8 @@ export const githubPullRequests = pgTable(
     /** Fixes left for the developer, and why. */
     manualItems: jsonb("manual_items").$type<Array<{ field: string; url: string; reason: string }>>().notNull().default([]),
     state: text("state").$type<GithubPullRequestState>().notNull().default("queued"),
+    /** Queued by the bot after an audit, not by a person. */
+    automatic: boolean("automatic").notNull().default(false),
     error: text("error"),
     startedAt: tstz("started_at"),
     createdAt: tstz("created_at").notNull().defaultNow(),

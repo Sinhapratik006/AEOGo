@@ -46,7 +46,7 @@ export const CHECKOUT_ALLOWED_STATUSES: readonly WebsiteStatus[] = [
 export type AuditStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
 export type AuditTrigger = "initial" | "scheduled" | "manual" | "commit";
 export type Severity = "high" | "medium" | "low";
-export type DraftField = "title" | "description" | "llms_txt" | "robots_txt" | "jsonld" | "answer_summary" | "faq";
+export type DraftField = "title" | "description" | "llms_txt" | "robots_txt" | "jsonld" | "answer_summary" | "faq" | "keyword_section";
 export type DraftStatus = "draft" | "approved" | "rejected";
 
 /** Full URLs of the brand's official social profiles, published as `sameAs` in the Organization schema. */

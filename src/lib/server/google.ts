@@ -1,4 +1,3 @@
-import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { requireEnv } from "@/lib/env";
 import { appUrl } from "@/lib/env";

@@ -402,7 +402,9 @@ export function planFixes(snapshot: RepoSnapshot, fixes: FixInput[]): FixPlan {
       reason:
         fix.field === "faq"
           ? `Add this FAQ section near the end of ${where}. The FAQ schema must match the visible text.`
-          : `Add this short answer right under the main heading of ${where}.`,
+          : fix.field === "keyword_section"
+            ? `Add this keyword section to the main content of ${where}, after the opening content and before any FAQ or closing call to action.`
+            : `Add this short answer right under the main heading of ${where}.`,
     });
   }
 
@@ -420,7 +422,7 @@ function fence(text: string): string {
   return `${ticks}\n${text}\n${ticks}`;
 }
 
-export function pullRequestBody(domain: string, plan: FixPlan, dashboardUrl: string): string {
+export function pullRequestBody(domain: string, plan: FixPlan, dashboardUrl: string, opts: { automatic?: boolean } = {}): string {
   const changed = plan.outcomes.filter((o) => o.status === "changed");
   const manual = plan.outcomes.filter((o) => o.status === "manual");
   const lines = [
@@ -428,6 +430,12 @@ export function pullRequestBody(domain: string, plan: FixPlan, dashboardUrl: str
     "",
     "Please review the changes before merging. Nothing goes live until this is merged and deployed. Once it's merged, CrawlSite.si marks these fixes as applied and the next audit checks them.",
     "",
+    ...(opts.automatic
+      ? [
+          `It was opened automatically after the audit finished. You can turn automatic pull requests off in the [GitHub section](${dashboardUrl}) of CrawlSite.si.`,
+          "",
+        ]
+      : []),
   ];
   if (changed.length) {
     lines.push(`### Changed (${changed.length})`, "");
@@ -464,6 +472,7 @@ const FIELD_SUMMARY: Record<DraftField, string> = {
   jsonld: "Schema markup",
   answer_summary: "Answer-first summary",
   faq: "FAQ section",
+  keyword_section: "Keyword section",
 };
 
 /** A branch name unique to the minute, e.g. crawlsite/fixes-2026-12-26-1405. */
@@ -588,7 +597,7 @@ export function markPlaced(plan: FixPlan, path: string, content: string, draftId
     : [...plan.changes, { path, content, created }];
   const outcomes = plan.outcomes.map((o): FixOutcome => {
     if (o.status !== "manual" || !draftIds.includes(o.draft.id)) return o;
-    const label = o.draft.field === "faq" ? "FAQ section" : "Answer-first summary";
+    const label = FIELD_SUMMARY[o.draft.field];
     return { draft: o.draft, status: "changed", path, summary: `${label} on ${pagePath(o.draft.url)} (placed by AI)`, ai: true };
   });
   return { changes, outcomes };

@@ -1,11 +1,11 @@
 // No "server-only" import: the worker runs pull request jobs as crawlsite-si[bot].
-import { and, asc, desc, eq, gt, inArray, isNotNull, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { drafts, githubPullRequests, users, websites, type GithubPullRequest, type Website } from "@/db/schema";
-import { githubLimits } from "../plans";
+import { canUseGithubPullRequests, githubLimits } from "../plans";
 import { appUrl } from "../env";
 import { aiEnabled } from "../aeo/ai-provider";
-import { MAX_PLACEMENT_FILE_CHARS, placeContentInFile } from "../aeo/code-placement";
+import { isPlaceableField, MAX_PLACEMENT_FILE_CHARS, placeContentInFile, type PlaceableField } from "../aeo/code-placement";
 import {
   applyInsertEdits,
   containsFixText,
@@ -68,7 +68,7 @@ export type PullRequestResult =
  * Opens a pull request on the website's repo with every fix that can be placed in the code. The
  * rest go in the description as manual steps. Opens nothing when no file would change.
  */
-export async function openFixPullRequest(site: Website, opts: { aiPages: number }): Promise<PullRequestResult> {
+export async function openFixPullRequest(site: Website, opts: { aiPages: number; automatic?: boolean }): Promise<PullRequestResult> {
   if (!site.githubRepo || !site.githubInstallationId) throw new GithubError("Choose a repository first.", 409);
   const repo = site.githubRepo;
   const fixes = await pendingFixes(site.id);
@@ -119,7 +119,7 @@ export async function openFixPullRequest(site: Website, opts: { aiPages: number 
       title: `SEO, AEO and GEO fixes for ${site.domain}`,
       head: branch,
       base,
-      body: pullRequestBody(site.domain, plan, dashboardUrl),
+      body: pullRequestBody(site.domain, plan, dashboardUrl, { automatic: opts.automatic }),
       maintainer_can_modify: true,
     },
   });
@@ -165,6 +165,108 @@ export async function queuePullRequest(site: Website): Promise<GithubPullRequest
   return row;
 }
 
+export type AutoPullRequestResult =
+  | "queued"
+  | "off"
+  | "not_allowed"
+  | "not_connected"
+  | "busy"
+  | "open"
+  | "no_fixes"
+  | "nothing_new"
+  | "limit";
+
+/** Whether an automatic pull request should be queued now, and if not, why not. Pure, for testing. */
+export function autoPullRequestDecision(input: {
+  autoOn: boolean;
+  allowed: boolean;
+  connected: boolean;
+  states: string[];
+  pendingFixes: number;
+  used: number;
+  perMonth: number;
+  /**
+   * The latest run, when it ended without changes being merged: "empty" or "failed", or "closed"
+   * (a person closed the pull request unmerged). `at` is when the run started.
+   */
+  lastEnded?: { state: string; at: Date } | null;
+  /** When the newest waiting fix was written. */
+  newestFixAt?: Date | null;
+  now?: Date;
+}): AutoPullRequestResult | null {
+  if (!input.autoOn) return "off";
+  if (!input.allowed) return "not_allowed";
+  if (!input.connected) return "not_connected";
+  if (input.states.some((s) => s === "queued" || s === "running")) return "busy";
+  // One open pull request at a time: new fixes wait until it's merged or closed.
+  if (input.states.includes("open")) return "open";
+  if (input.pendingFixes === 0) return "no_fixes";
+  // Don't repeat a run on the very same fixes. A failure (often a passing GitHub or AI outage) is
+  // retried after a day; an empty run, or a pull request someone closed, only once new fixes arrive.
+  const last = input.lastEnded;
+  if (last && input.newestFixAt && input.newestFixAt <= last.at) {
+    const age = (input.now ?? new Date()).getTime() - last.at.getTime();
+    if (last.state !== "failed" || age < 86_400_000) return "nothing_new";
+  }
+  if (input.used >= input.perMonth) return "limit";
+  return null;
+}
+
+/**
+ * After an audit: queues a pull request with the website's new fixes, opened by crawlsite-si[bot]
+ * with no click needed. Same rules as the button (plan, repo, one at a time, monthly allowance).
+ * The insert only happens while no other job is queued, running or open, so two never stack up.
+ * Never throws: an audit must not fail because of GitHub.
+ */
+export async function autoQueuePullRequest(websiteId: string): Promise<AutoPullRequestResult> {
+  try {
+    const db = getDb();
+    const [site] = await db.select().from(websites).where(eq(websites.id, websiteId));
+    if (!site) return "not_connected";
+    const [owner] = await db.select({ isAdmin: users.isAdmin }).from(users).where(eq(users.id, site.userId));
+    const isAdmin = owner?.isAdmin ?? false;
+    const connected = Boolean(site.githubRepo && site.githubInstallationId);
+    const prs = connected ? await syncPullRequests(site, await listPullRequests(site.id)).catch(() => listPullRequests(site.id)) : [];
+    const [newest] = connected
+      ? await db
+          .select({ at: drafts.createdAt })
+          .from(drafts)
+          .where(and(eq(drafts.websiteId, site.id), eq(drafts.status, "draft")))
+          .orderBy(desc(drafts.createdAt))
+          .limit(1)
+      : [];
+    const latest = prs[0];
+    const decision = autoPullRequestDecision({
+      lastEnded:
+        latest && (latest.state === "empty" || latest.state === "failed" || latest.state === "closed")
+          ? { state: latest.state, at: latest.createdAt }
+          : null,
+      newestFixAt: newest?.at ?? null,
+      autoOn: site.githubAutoPullRequests,
+      allowed: canUseGithubPullRequests(site.plan, isAdmin),
+      connected,
+      states: prs.map((p) => p.state),
+      pendingFixes: connected ? (await pendingFixes(site.id)).length : 0,
+      used: connected ? (await pullRequestUsage(site.id)).used : 0,
+      perMonth: githubLimits(site.plan, isAdmin).perMonth,
+    });
+    if (decision) return decision;
+
+    const inserted = await db.execute(sql`
+      insert into ${githubPullRequests} (website_id, repo, state, automatic)
+      select ${site.id}, ${site.githubRepo}, 'queued', true
+      where not exists (
+        select 1 from ${githubPullRequests}
+        where website_id = ${site.id} and state in ('queued', 'running', 'open')
+      )
+    `);
+    return (inserted.rowCount ?? 0) > 0 ? "queued" : "busy";
+  } catch (err) {
+    console.error("[github] automatic pull request failed to queue", { websiteId }, err instanceof Error ? err.message : err);
+    return "not_connected";
+  }
+}
+
 /**
  * Runs one queued job (called by the worker once it has claimed it): prepares the changes and opens
  * the pull request, then records the outcome on the job's row.
@@ -179,7 +281,7 @@ export async function runPullRequestJob(jobId: string): Promise<void> {
   try {
     if (!site) throw new GithubError("This website no longer exists.", 404);
     const [owner] = await db.select({ isAdmin: users.isAdmin }).from(users).where(eq(users.id, site.userId));
-    const result = await openFixPullRequest(site, { aiPages: githubLimits(site.plan, owner?.isAdmin).aiPages });
+    const result = await openFixPullRequest(site, { aiPages: githubLimits(site.plan, owner?.isAdmin).aiPages, automatic: job.automatic });
     const manualItems = manualItemsOf(result.outcomes);
     const changedIds = result.outcomes.filter((o) => o.status === "changed").map((o) => o.draft.id);
     if (!result.opened) {
@@ -261,7 +363,7 @@ export async function placeContentWithAi(plan: FixPlan, snapshot: RepoSnapshot, 
   const reasons = new Map<string, string>();
   const byFile = new Map<string, FixInput[]>();
   for (const o of plan.outcomes) {
-    if (o.status !== "manual" || (o.draft.field !== "answer_summary" && o.draft.field !== "faq")) continue;
+    if (o.status !== "manual" || !isPlaceableField(o.draft.field)) continue;
     const path = findPageFile(snapshot.paths, files, o.draft.url, o.draft.currentValue);
     if (!path) {
       reasons.set(o.draft.id, `${o.reason} (We couldn't find the file that renders this page.)`);
@@ -290,7 +392,7 @@ export async function placeContentWithAi(plan: FixPlan, snapshot: RepoSnapshot, 
           url: drafts[0].url,
           path,
           content,
-          blocks: drafts.map((d) => ({ id: d.id, field: d.field as "answer_summary" | "faq", proposed: d.proposed })),
+          blocks: drafts.map((d) => ({ id: d.id, field: d.field as PlaceableField, proposed: d.proposed })),
         };
         // One retry: model calls occasionally fail or return cut-off output.
         const result = await placeContentInFile(input).catch((err) => {

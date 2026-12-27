@@ -181,3 +181,40 @@ test("checks the fix's text really went in, and marks it placed by AI", () => {
   assert.equal(plan.outcomes[0].status, "changed");
   assert.match(pullRequestBody("ex.com", plan, "https://d"), /placed by AI/);
 });
+
+test("automatic pull requests follow the same rules as the button", async () => {
+  const { autoPullRequestDecision } = await import("../src/lib/server/github-pr");
+  const ok = { autoOn: true, allowed: true, connected: true, states: ["merged", "closed"], pendingFixes: 3, used: 1, perMonth: 4 };
+  assert.equal(autoPullRequestDecision(ok), null);
+  assert.equal(autoPullRequestDecision({ ...ok, autoOn: false }), "off");
+  assert.equal(autoPullRequestDecision({ ...ok, allowed: false }), "not_allowed");
+  assert.equal(autoPullRequestDecision({ ...ok, connected: false }), "not_connected");
+  assert.equal(autoPullRequestDecision({ ...ok, states: ["running"] }), "busy");
+  assert.equal(autoPullRequestDecision({ ...ok, states: ["open"] }), "open");
+  assert.equal(autoPullRequestDecision({ ...ok, pendingFixes: 0 }), "no_fixes");
+  assert.equal(autoPullRequestDecision({ ...ok, used: 4 }), "limit");
+});
+
+test("an automatic pull request says so in its description", () => {
+  const plan = { changes: [], outcomes: [] };
+  assert.ok(pullRequestBody("a.com", plan, "https://x/dashboard/github", { automatic: true }).includes("opened automatically"));
+  assert.ok(!pullRequestBody("a.com", plan, "https://x/dashboard/github").includes("opened automatically"));
+});
+
+test("automatic pull requests don't repeat a run that placed nothing on the same fixes", async () => {
+  const { autoPullRequestDecision } = await import("../src/lib/server/github-pr");
+  const now = new Date("2026-12-27T12:00:00Z");
+  const base = { autoOn: true, allowed: true, connected: true, states: ["empty"], pendingFixes: 3, used: 0, perMonth: 4, now };
+  const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
+  // Empty run after the newest fix: wait for new fixes.
+  assert.equal(autoPullRequestDecision({ ...base, lastEnded: { state: "empty", at: hoursAgo(1) }, newestFixAt: hoursAgo(5) }), "nothing_new");
+  assert.equal(autoPullRequestDecision({ ...base, lastEnded: { state: "empty", at: hoursAgo(90) }, newestFixAt: hoursAgo(95) }), "nothing_new");
+  // New fixes since then: try again.
+  assert.equal(autoPullRequestDecision({ ...base, lastEnded: { state: "empty", at: hoursAgo(5) }, newestFixAt: hoursAgo(1) }), null);
+  // A failure is retried after a day even with the same fixes.
+  assert.equal(autoPullRequestDecision({ ...base, lastEnded: { state: "failed", at: hoursAgo(2) }, newestFixAt: hoursAgo(5) }), "nothing_new");
+  assert.equal(autoPullRequestDecision({ ...base, lastEnded: { state: "failed", at: hoursAgo(30) }, newestFixAt: hoursAgo(35) }), null);
+  // A pull request someone closed unmerged isn't opened again with the same fixes.
+  assert.equal(autoPullRequestDecision({ ...base, lastEnded: { state: "closed", at: hoursAgo(100) }, newestFixAt: hoursAgo(120) }), "nothing_new");
+  assert.equal(autoPullRequestDecision({ ...base, lastEnded: { state: "closed", at: hoursAgo(100) }, newestFixAt: hoursAgo(2) }), null);
+});
