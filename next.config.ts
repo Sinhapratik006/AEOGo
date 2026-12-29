@@ -44,7 +44,11 @@ const nextConfig: NextConfig = {
     },
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Files for apps, not search results. Never add the favicon here: Google has to be able to use it.
+      { source: "/:file(feed\\.xml|manifest\\.webmanifest)", headers: [{ key: "X-Robots-Tag", value: "noindex" }] },
+    ];
   },
 };
 
