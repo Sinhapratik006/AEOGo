@@ -33,11 +33,11 @@ test("each paid plan gives at least as much as the plan below it", () => {
     for (const key of limits) assert.ok(paid[i][key] >= paid[i - 1][key], `${paid[i].name} ${key}`);
     assert.ok(paid[i].features.length >= paid[i - 1].features.length, `${paid[i].name} lists fewer features`);
   }
-  assert.equal(PAID_PLAN_NAMES, "Starter, Growth, Pro and Agency");
+  assert.equal(PAID_PLAN_NAMES, "Starter, Growth and Pro");
 });
 
 test("yearly billing costs 10 months", () => {
-  for (const plan of PLAN_LIST.filter((p) => p.priceMonthly > 0 && p.id !== "agency")) {
+  for (const plan of PLAN_LIST.filter((p) => p.priceMonthly > 0)) {
     assert.equal(plan.priceYearly, plan.priceMonthly * 10, plan.name);
     assert.equal(yearlySavingMonths(plan), 2, plan.name);
   }
@@ -74,8 +74,9 @@ test("monthly and yearly Dodo products map back to their plan and interval", () 
   }
 });
 
-test("Reddit posts are an Agency feature, listed on its card", () => {
-  for (const plan of PLAN_LIST) assert.equal(plan.redditPosts > 0, plan.id === "agency", plan.name);
+test("the old Agency plan isn't sold but keeps its Reddit posts", () => {
+  assert.deepEqual(PLAN_LIST.map((p) => p.id), ["free", "starter", "growth", "pro"]);
+  assert.equal(PLANS.agency.redditPosts, 10);
   assert.ok(PLANS.agency.spotlight?.points.includes(`${PLANS.agency.redditPosts} ready-to-post Reddit posts every week`));
 });
 

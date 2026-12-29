@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "../ui";
-import { ADMIN_LINKS, DASHBOARD_LINKS } from "./links";
+import { ADMIN_LINKS, AGENCY_LINK, DASHBOARD_LINKS } from "./links";
 
 function isActive(pathname: string, href: string): boolean {
   if (href === "/dashboard") {
@@ -15,18 +15,21 @@ function isActive(pathname: string, href: string): boolean {
 export function NavLinks({
   unreadMessages = 0,
   isAdmin = false,
+  showAgency = false,
   vertical = false,
 }: {
   unreadMessages?: number;
   isAdmin?: boolean;
+  showAgency?: boolean;
   /** Sidebar layout: one link per row, admin links in their own group. */
   vertical?: boolean;
 }) {
   const pathname = usePathname();
+  const main = showAgency ? DASHBOARD_LINKS.toSpliced(1, 0, AGENCY_LINK) : DASHBOARD_LINKS;
   if (vertical) {
     return (
       <>
-        <LinkList links={DASHBOARD_LINKS} pathname={pathname} unreadMessages={unreadMessages} vertical />
+        <LinkList links={main} pathname={pathname} unreadMessages={unreadMessages} vertical />
         {isAdmin && (
           <>
             <p className="mt-6 mb-1 px-3 text-xs font-semibold tracking-wide text-ink-500 uppercase">Admin</p>
@@ -36,7 +39,7 @@ export function NavLinks({
       </>
     );
   }
-  const links = isAdmin ? [...DASHBOARD_LINKS, ...ADMIN_LINKS] : DASHBOARD_LINKS;
+  const links = isAdmin ? [...main, ...ADMIN_LINKS] : main;
   return <LinkList links={links} pathname={pathname} unreadMessages={unreadMessages} />;
 }
 

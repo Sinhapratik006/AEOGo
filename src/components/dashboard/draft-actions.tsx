@@ -6,7 +6,7 @@ import { api, errorMessage } from "@/lib/client/api";
 import type { DraftStatus } from "@/lib/constants";
 import { buttonClasses } from "../ui";
 
-async function copyToClipboard(text: string): Promise<void> {
+export async function copyToClipboard(text: string): Promise<void> {
   if (navigator.clipboard && window.isSecureContext) {
     await navigator.clipboard.writeText(text);
     return;

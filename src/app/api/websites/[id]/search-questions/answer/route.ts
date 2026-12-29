@@ -4,6 +4,7 @@ import { audits, pages } from "@/db/schema";
 import { aiEnabled, AiAuthError, AI_KEY_HINT } from "@/lib/aeo/ai-provider";
 import { askAiSearch, draftDirectAnswer } from "@/lib/aeo/search-answers";
 import { isLongQuery } from "@/lib/aeo/search-questions";
+import { CreditError, withPageFixCharge } from "@/lib/credits";
 import { canUseSeoAnalytics, PLANS, SEO_ANALYTICS_PLAN_MESSAGE } from "@/lib/plans";
 import { rateLimit } from "@/lib/rate-limit";
 import { assertSameOrigin, HttpError, ok, readJsonBody, requireApiUser, str, tooManyRequests, withApi } from "@/lib/server/api";
@@ -79,9 +80,10 @@ export const POST = withApi(async (req: Request, ctx: RouteContext<"/api/website
         .limit(1);
       page = row ?? { url: pageUrl, title: null, description: null, text: null };
     }
-    const draft = await draftDirectAnswer(query, page, site.domain);
+    const draft = await withPageFixCharge(site.id, () => draftDirectAnswer(query, page, site.domain));
     return ok({ draft, crawled: Boolean(page?.text), remaining: rl.remaining });
   } catch (err) {
+    if (err instanceof CreditError) throw err;
     if (err instanceof AiAuthError) throw new HttpError(503, "AI_NOT_CONFIGURED", "The AI provider rejected the server's API key.");
     console.error("[search-answers] failed", err instanceof Error ? err.message : err);
     throw new HttpError(502, "AI_ERROR", "The AI couldn't answer right now. Please try again in a moment.");

@@ -44,9 +44,21 @@ async function WebsiteList() {
   // Relative times ("2 hours ago") read the clock, so this must render at request time.
   await connection();
   const db = getDb();
-  const sites = await db.select().from(websites).where(eq(websites.userId, user.id)).orderBy(desc(websites.createdAt));
+  const all = await db.select().from(websites).where(eq(websites.userId, user.id)).orderBy(desc(websites.createdAt));
+  const sites = all.filter((s) => !s.agencyId);
+  const clients = all.length - sites.length;
+  const agencyNotice = clients > 0 && (
+    <Notice
+      tone="gray"
+      title={`You manage ${clients} client website${clients === 1 ? "" : "s"}`}
+      action={<ButtonLink href="/dashboard/agency" size="sm">Open Agency</ButtonLink>}
+    >
+      Client websites and their audits are on the Agency page. This page lists websites with their own plan.
+    </Notice>
+  );
 
   if (sites.length === 0) {
+    if (agencyNotice) return agencyNotice;
     return (
       <EmptyState
         title="Add your first website"
@@ -67,6 +79,7 @@ async function WebsiteList() {
 
   return (
     <div className="space-y-6">
+      {agencyNotice}
       {googleAvailable && seoAnalytics && !searchConsole && (
         <Notice
           title="See your real Google traffic, and let AI fix what's losing clicks"

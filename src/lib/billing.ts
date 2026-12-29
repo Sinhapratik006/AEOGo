@@ -16,6 +16,8 @@ export interface SubscriptionSnapshot {
   customer: { customer_id: string; email: string; name?: string | null };
   metadata?: Record<string, string | number | boolean> | null;
   next_billing_date?: string | null;
+  previous_billing_date?: string | null;
+  scheduled_change?: { product_id: string } | null;
   cancel_at_next_billing_date?: boolean | null;
   recurring_pre_tax_amount?: number | null;
   currency?: string | null;
@@ -25,6 +27,7 @@ export interface PaymentSnapshot {
   payment_id: string;
   subscription_id?: string | null;
   checkout_session_id?: string | null;
+  metadata?: Record<string, string | number | boolean> | null;
 }
 
 export interface SyncResult {
@@ -50,13 +53,13 @@ const WEBSITE_STATUS_BY_SUBSCRIPTION_STATUS: Record<string, WebsiteStatus> = {
   failed: "payment_failed",
 };
 
-const ENDED_SUBSCRIPTION_STATUSES = new Set(["cancelled", "expired", "failed"]);
+export const ENDED_SUBSCRIPTION_STATUSES = new Set(["cancelled", "expired", "failed"]);
 
 export function websiteStatusFor(subscriptionStatus: string): WebsiteStatus {
   return WEBSITE_STATUS_BY_SUBSCRIPTION_STATUS[subscriptionStatus] ?? "pending_payment";
 }
 
-function parseDate(value: string | null | undefined): Date | null {
+export function parseDate(value: string | null | undefined): Date | null {
   if (!value) return null;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
@@ -159,7 +162,7 @@ export async function joinSharedSubscription(tx: Transaction, websiteId: string,
   if (capacity < 2) return false;
 
   const [site] = await tx.select().from(websites).where(eq(websites.id, websiteId)).for("update");
-  if (!site || (LIVE_SUBSCRIPTION_STATUSES.includes(site.status) && !isFreeWebsite(site))) return false;
+  if (!site || site.agencyId || (LIVE_SUBSCRIPTION_STATUSES.includes(site.status) && !isFreeWebsite(site))) return false;
 
   const candidates = await tx
     .select({ id: subscriptions.id })
@@ -297,8 +300,10 @@ export async function syncSubscription(
     const isFreeSubscription = planForProductId(sub.product_id) === "free";
     const upgradesFree = website !== undefined && isFreeWebsite(website) && !keepsFree && !isFreeSubscription;
 
+    // An agency's client website is paid for by the agency: its own subscriptions, from before it
+    // became a client, no longer control it.
     let link = false;
-    if (website && !keepsFree) {
+    if (website && !keepsFree && !website.agencyId) {
       if (upgradesFree || !website.subscriptionId || website.subscriptionId === sub.subscription_id) {
         link = true;
       } else {

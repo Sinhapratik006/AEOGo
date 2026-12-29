@@ -1,3 +1,7 @@
+"use client";
+
+// A client component, because Next.js puts this page's content in the source of every page. White-label reports must not name us.
+
 import { ButtonLink, Logo } from "@/components/ui";
 
 export default function NotFound() {

@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AdminPlanSelect } from "@/components/dashboard/admin-plan-select";
 import { Badge, Card, PageHeader, Skeleton, StatusBadge } from "@/components/ui";
-import { PLAN_LIST } from "@/lib/plans";
+import { PLAN_IDS } from "@/lib/constants";
+import { isPlanForSale, PLANS } from "@/lib/plans";
 import { listWebsitesWithOwners } from "@/lib/server/admin-plans";
 import { requireAdmin } from "@/lib/server/auth";
 
@@ -19,7 +20,7 @@ export default function AdminPlansPage() {
 async function AdminPlans() {
   await requireAdmin();
   const sites = await listWebsitesWithOwners();
-  const plans = PLAN_LIST.map((p) => ({ id: p.id, name: p.name }));
+  const plans = PLAN_IDS.map((id) => ({ id, name: isPlanForSale(id) ? PLANS[id].name : `${PLANS[id].name} (retired)` }));
 
   return (
     <>

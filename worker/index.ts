@@ -52,6 +52,8 @@ async function main() {
   const { runAudit } = await import("../src/lib/aeo/run-audit");
   const { envInt } = await import("../src/lib/env");
   const { scheduleCommitAudits } = await import("../src/lib/commit-audits");
+  const { scheduleAgencyAudits } = await import("../src/lib/agency-audits");
+  const { refundFailedJobs } = await import("../src/lib/credits");
   const { aiEnabled, aiModel, aiProvider } = await import("../src/lib/aeo/ai-drafts");
   const { runPullRequestJob } = await import("../src/lib/server/github-pr");
 
@@ -112,6 +114,8 @@ async function main() {
       select w.id, 'scheduled', 'queued'
       from websites w
       where w.status in ('active', 'past_due')
+        -- Agencies pay for client audits with credits: see scheduleAgencyAudits.
+        and w.agency_id is null
         -- Never scheduled: the website is active but its first audit was never queued.
         and (w.next_audit_at is null or w.next_audit_at <= now())
         and not exists (
@@ -202,10 +206,14 @@ async function main() {
       if (now - lastRecovery >= RECOVERY_INTERVAL_MS) {
         lastRecovery = now;
         await recoverStaleAudits();
+        const refunds = await refundFailedJobs(db);
+        if (refunds) console.log(`[worker] refunded credits for ${refunds} job(s) without a result`);
       }
       if (now - lastSchedule >= SCHEDULE_INTERVAL_MS) {
         lastSchedule = now;
         await scheduleDueAudits();
+        const agencyAudits = await scheduleAgencyAudits(db);
+        if (agencyAudits) console.log(`[worker] scheduled ${agencyAudits} agency audit(s)`);
         const commitAudits = await scheduleCommitAudits(db);
         if (commitAudits) console.log(`[worker] scheduled ${commitAudits} commit check(s)`);
       }

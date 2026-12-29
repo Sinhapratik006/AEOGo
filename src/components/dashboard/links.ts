@@ -8,6 +8,9 @@ export const DASHBOARD_LINKS = [
   { href: "/dashboard/settings", label: "Settings" },
 ];
 
+/** Shown when agency plans are on sale, and to agencies. */
+export const AGENCY_LINK = { href: "/dashboard/agency", label: "Agency" };
+
 /** Shown only to admins. */
 export const ADMIN_LINKS = [
   { href: "/dashboard/admin/messages", label: "Admin messages" },

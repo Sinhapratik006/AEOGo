@@ -23,37 +23,10 @@ export function assertProductAvailable(plan: PlanId, interval: BillingInterval):
   throw new ConfigError(`${productEnvName(plan, interval)} is not set`);
 }
 
-/**
- * Creates a Dodo hosted checkout for one website subscription and records the
- * session so the resulting payment can always be traced back to the website.
- */
-export async function createCheckoutForWebsite(
-  user: SessionUser,
-  website: { id: string; domain: string; url: string },
-  plan: PlanId,
-  interval: BillingInterval = "monthly",
-): Promise<string> {
-  assertProductAvailable(plan, interval);
-  const productId = productIdForPlan(plan, interval)!;
+type CheckoutParams = Omit<Parameters<ReturnType<typeof getDodo>["checkoutSessions"]["create"]>[0], "customer">;
 
-  const base = appUrl();
-  const params = {
-    product_cart: [{ product_id: productId, quantity: 1 }],
-    // No query string here: Dodo appends ?subscription_id=...&status=... to this URL.
-    return_url: `${base}/dashboard/checkout/${website.id}`,
-    cancel_url: `${base}/dashboard/websites/${website.id}?checkout=cancelled`,
-    // Set server-side and not editable by the customer, so webhooks can trust it.
-    metadata: {
-      website_id: website.id,
-      user_id: user.id,
-      plan,
-      billing_interval: interval,
-      website_domain: website.domain,
-      website_url: website.url,
-    },
-    feature_flags: { redirect_immediately: true },
-  };
-
+/** Creates a Dodo hosted checkout for the user. */
+export async function createDodoSession(user: SessionUser, params: CheckoutParams): Promise<{ id: string; url: string }> {
   const dodo = getDodo();
   const newCustomer = { email: user.email, name: user.name };
   let session;
@@ -70,10 +43,43 @@ export async function createCheckoutForWebsite(
     session = await dodo.checkoutSessions.create({ ...params, customer: newCustomer });
   }
   if (!session.checkout_url) throw new Error("Dodo Payments did not return a checkout URL");
+  return { id: session.session_id, url: session.checkout_url };
+}
+
+/**
+ * Creates a Dodo hosted checkout for one website subscription and records the
+ * session so the resulting payment can always be traced back to the website.
+ */
+export async function createCheckoutForWebsite(
+  user: SessionUser,
+  website: { id: string; domain: string; url: string },
+  plan: PlanId,
+  interval: BillingInterval = "monthly",
+): Promise<string> {
+  assertProductAvailable(plan, interval);
+  const productId = productIdForPlan(plan, interval)!;
+
+  const base = appUrl();
+  const session = await createDodoSession(user, {
+    product_cart: [{ product_id: productId, quantity: 1 }],
+    // No query string here: Dodo appends ?subscription_id=...&status=... to this URL.
+    return_url: `${base}/dashboard/checkout/${website.id}`,
+    cancel_url: `${base}/dashboard/websites/${website.id}?checkout=cancelled`,
+    // Set server-side and not editable by the customer, so webhooks can trust it.
+    metadata: {
+      website_id: website.id,
+      user_id: user.id,
+      plan,
+      billing_interval: interval,
+      website_domain: website.domain,
+      website_url: website.url,
+    },
+    feature_flags: { redirect_immediately: true },
+  });
 
   await getDb().transaction(async (tx) => {
     await tx.insert(checkoutSessions).values({
-      id: session.session_id,
+      id: session.id,
       websiteId: website.id,
       userId: user.id,
       plan,
@@ -81,8 +87,8 @@ export async function createCheckoutForWebsite(
     });
     await tx
       .update(websites)
-      .set({ checkoutSessionId: session.session_id, updatedAt: new Date() })
+      .set({ checkoutSessionId: session.id, updatedAt: new Date() })
       .where(eq(websites.id, website.id));
   });
-  return session.checkout_url;
+  return session.url;
 }

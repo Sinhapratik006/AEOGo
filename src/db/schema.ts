@@ -2,6 +2,8 @@ import { sql } from "drizzle-orm";
 import {
   bigserial,
   boolean,
+  check,
+  customType,
   index,
   integer,
   jsonb,
@@ -19,6 +21,8 @@ import type { KeywordPlan } from "../lib/aeo/keyword-plan";
 import type { Scoring } from "../lib/aeo/scoring";
 import type { VisibilityReport } from "../lib/aeo/visibility";
 import type {
+  AgencyTierId,
+  AuditSchedule,
   AuditStatus,
   AuditTrigger,
   DraftField,
@@ -29,6 +33,7 @@ import type {
 } from "../lib/constants";
 
 const tstz = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 
 export const users = pgTable(
   "users",
@@ -108,6 +113,42 @@ export const passwordResetTokens = pgTable(
   (t) => [index("password_reset_tokens_user_id_idx").on(t.userId)],
 );
 
+/** An agency account: one subscription and one credit balance for all its client websites. */
+export const agencies = pgTable(
+  "agencies",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerUserId: uuid("owner_user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    tier: text("tier").$type<AgencyTierId>().notNull(),
+    /** Follows the subscription, with the same meaning as a website's status. */
+    status: text("status").$type<WebsiteStatus>().notNull().default("pending_payment"),
+    subscriptionId: text("subscription_id"),
+    /** The smaller tier the subscription moves to at the next renewal. */
+    pendingTier: text("pending_tier").$type<AgencyTierId>(),
+    /** The billing period the current monthly credits belong to. Null until the first payment. */
+    periodStart: tstz("period_start"),
+    periodEnd: tstz("period_end"),
+    /** Monthly credits granted this period, so an upgrade adds only the difference. */
+    periodCreditsGranted: integer("period_credits_granted").notNull().default(0),
+    /** Expire when the next period starts. Only change these through src/lib/credits.ts. */
+    monthlyCredits: integer("monthly_credits").notNull().default(0),
+    /** Bought separately; they don't expire. */
+    topupCredits: integer("topup_credits").notNull().default(0),
+    /** When the owner was told scheduled audits are waiting for credits. Cleared when credits are added. */
+    creditsOutNotifiedAt: tstz("credits_out_notified_at"),
+    createdAt: tstz("created_at").notNull().defaultNow(),
+    updatedAt: tstz("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("agencies_owner_key").on(t.ownerUserId),
+    uniqueIndex("agencies_subscription_key").on(t.subscriptionId),
+    check("agencies_credits_not_negative", sql`${t.monthlyCredits} >= 0 and ${t.topupCredits} >= 0`),
+  ],
+);
+
 /**
  * One row per website a customer optimizes. A subscription covers up to its
  * plan's `maxWebsites`: the website it was bought for (subscriptions.website_id)
@@ -120,6 +161,15 @@ export const websites = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    /**
+     * The agency managing this client website. Null for websites with their own plan. An agency
+     * can't be deleted while it has websites: they'd be left active with nobody paying.
+     */
+    agencyId: uuid("agency_id").references(() => agencies.id),
+    /** The agency's name for the client. */
+    clientName: text("client_name"),
+    /** Automatic audits for an agency's client website. Other websites follow their plan. */
+    auditSchedule: text("audit_schedule").$type<AuditSchedule>().notNull().default("weekly"),
     /** Normalized origin, e.g. https://www.example.com */
     url: text("url").notNull(),
     domain: text("domain").notNull(),
@@ -166,6 +216,7 @@ export const websites = pgTable(
   (t) => [
     uniqueIndex("websites_user_url_key").on(t.userId, t.url),
     index("websites_subscription_id_idx").on(t.subscriptionId),
+    index("websites_agency_id_idx").on(t.agencyId),
     index("websites_due_idx").on(t.status, t.nextAuditAt),
   ],
 );
@@ -225,6 +276,8 @@ export const subscriptions = pgTable(
     id: text("id").primaryKey(),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     websiteId: uuid("website_id").references(() => websites.id, { onDelete: "set null" }),
+    /** Set instead of websiteId when the subscription is an agency plan. */
+    agencyId: uuid("agency_id").references(() => agencies.id, { onDelete: "set null" }),
     customerId: text("customer_id"),
     productId: text("product_id"),
     status: text("status").notNull(),
@@ -240,6 +293,132 @@ export const subscriptions = pgTable(
   (t) => [
     index("subscriptions_user_id_idx").on(t.userId),
     index("subscriptions_website_id_idx").on(t.websiteId),
+  ],
+);
+
+export type CreditLedgerKind =
+  | "monthly_grant"
+  | "monthly_expiry"
+  | "topup"
+  | "topup_reversal"
+  | "audit"
+  | "pull_request"
+  | "page_fix"
+  | "refund";
+
+/** Every change to an agency's credits. Rows are only ever added. */
+export const creditLedger = pgTable(
+  "credit_ledger",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    agencyId: uuid("agency_id")
+      .notNull()
+      .references(() => agencies.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<CreditLedgerKind>().notNull(),
+    /** Negative when credits are spent. */
+    monthlyDelta: integer("monthly_delta").notNull().default(0),
+    topupDelta: integer("topup_delta").notNull().default(0),
+    /** Monthly and top-up credits together, after this change. */
+    balanceAfter: integer("balance_after").notNull(),
+    /** Names the event, e.g. "audit:<id>" or "topup:<payment id>", so it can't be recorded twice. */
+    idempotencyKey: text("idempotency_key").notNull(),
+    websiteId: uuid("website_id").references(() => websites.id, { onDelete: "set null" }),
+    /** The job paid for. Not foreign keys: the history outlives removed websites. */
+    auditId: uuid("audit_id"),
+    pullRequestId: uuid("pull_request_id"),
+    createdAt: tstz("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("credit_ledger_idempotency_key").on(t.idempotencyKey),
+    index("credit_ledger_agency_idx").on(t.agencyId, t.createdAt),
+    index("credit_ledger_created_idx").on(t.createdAt),
+  ],
+);
+
+/** Dodo checkout sessions for agency plans and credit top-ups. */
+export const agencyCheckouts = pgTable(
+  "agency_checkouts",
+  {
+    id: text("id").primaryKey(),
+    agencyId: uuid("agency_id")
+      .notNull()
+      .references(() => agencies.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"plan" | "topup">().notNull(),
+    productId: text("product_id").notNull(),
+    /** Credits a top-up buys. Null for plans. */
+    credits: integer("credits"),
+    /** When the payment was applied: the plan activated or the credits added. */
+    completedAt: tstz("completed_at"),
+    createdAt: tstz("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("agency_checkouts_agency_idx").on(t.agencyId, t.createdAt)],
+);
+
+/** How an agency's client reports look (white-label tiers). */
+export const agencyBranding = pgTable("agency_branding", {
+  agencyId: uuid("agency_id")
+    .primaryKey()
+    .references(() => agencies.id, { onDelete: "cascade" }),
+  displayName: text("display_name"),
+  logo: bytea("logo"),
+  logoType: text("logo_type").$type<"image/png" | "image/jpeg" | "image/webp">(),
+  accentColor: text("accent_color"),
+  updatedAt: tstz("updated_at").notNull().defaultNow(),
+});
+
+/** A DNS record the agency adds at its DNS provider. `name` is the full hostname. */
+export interface DnsRecord {
+  type: "CNAME" | "TXT";
+  name: string;
+  value: string;
+}
+
+/** The domain that serves an agency's client reports, e.g. reports.agency.com. */
+export const agencyDomains = pgTable(
+  "agency_domains",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    agencyId: uuid("agency_id")
+      .notNull()
+      .references(() => agencies.id, { onDelete: "cascade" }),
+    /** Lowercase hostname. */
+    domain: text("domain").notNull(),
+    /** Value of the TXT record that proves the agency controls the domain. */
+    proof: text("proof").notNull(),
+    /** Everything the agency has to set in its DNS. */
+    records: jsonb("records").$type<DnsRecord[]>().notNull(),
+    /** Control was proven, so the domain belongs to this agency and is added to our hosting. */
+    attached: boolean("attached").notNull().default(false),
+    /** "verified": reports open on the domain, so report links use it. */
+    status: text("status").$type<"pending" | "verified">().notNull().default("pending"),
+    verifiedAt: tstz("verified_at"),
+    createdAt: tstz("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("agency_domains_agency_key").on(t.agencyId),
+    // Anyone can type any domain, so only a proven one is exclusive.
+    uniqueIndex("agency_domains_attached_key").on(t.domain).where(sql`attached`),
+  ],
+);
+
+/** Private links to a website's read-only client report. A website has at most one that works. */
+export const reportLinks = pgTable(
+  "report_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    websiteId: uuid("website_id")
+      .notNull()
+      .references(() => websites.id, { onDelete: "cascade" }),
+    /** The random part of the address. Kept readable, so the agency can copy its link again. */
+    token: text("token").notNull(),
+    revokedAt: tstz("revoked_at"),
+    lastViewedAt: tstz("last_viewed_at"),
+    createdAt: tstz("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("report_links_token_key").on(t.token),
+    uniqueIndex("report_links_active_key").on(t.websiteId).where(sql`revoked_at is null`),
+    index("report_links_website_idx").on(t.websiteId),
   ],
 );
 
@@ -478,6 +657,8 @@ export const rateLimits = pgTable("rate_limits", {
 
 export type User = typeof users.$inferSelect;
 export type AuditRecipient = typeof auditRecipients.$inferSelect;
+export type Agency = typeof agencies.$inferSelect;
+export type CreditLedgerRow = typeof creditLedger.$inferSelect;
 export type Website = typeof websites.$inferSelect;
 export type WebsiteContact = typeof websiteContacts.$inferSelect;
 export type Audit = typeof audits.$inferSelect;

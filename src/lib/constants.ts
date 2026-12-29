@@ -4,6 +4,17 @@
 export const PLAN_IDS = ["free", "starter", "growth", "pro", "agency"] as const;
 export type PlanId = (typeof PLAN_IDS)[number];
 
+/** Agency plans: one subscription for many client websites. See agency-plans.ts. */
+export const AGENCY_TIER_IDS = ["agency_starter", "agency_growth", "agency_scale"] as const;
+export type AgencyTierId = (typeof AGENCY_TIER_IDS)[number];
+
+export function isAgencyTierId(value: unknown): value is AgencyTierId {
+  return typeof value === "string" && (AGENCY_TIER_IDS as readonly string[]).includes(value);
+}
+
+/** How often an agency's client website is audited automatically. */
+export type AuditSchedule = "off" | "weekly" | "monthly";
+
 /** How often a paid plan is billed. Each plan has one Dodo product per interval. */
 export const BILLING_INTERVALS = ["monthly", "yearly"] as const;
 export type BillingInterval = (typeof BILLING_INTERVALS)[number];
@@ -57,6 +68,9 @@ export const X_HANDLE = "@crawlsite";
 
 /** Longest message accepted by the public contact form. */
 export const CONTACT_MESSAGE_MAX = 5000;
+
+/** Client reports live at this path followed by their private token. */
+export const REPORT_PATH = "/r/";
 
 export const SESSION_COOKIE = "aeogo_session";
 export const SESSION_TTL_DAYS = 30;

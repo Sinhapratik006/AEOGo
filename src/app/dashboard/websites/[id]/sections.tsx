@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { CopyButton, DraftActions } from "@/components/dashboard/draft-actions";
 import { CheckoutButton, ManageBillingButton, ResumePlanButton, UpgradeChoices } from "@/components/dashboard/website-actions";
 import Link from "next/link";
-import { Badge, Card, CheckIcon, cn, EmptyState, Notice, ScoreRing, scoreColor, SeverityBadge } from "@/components/ui";
+import { Badge, ButtonLink, Card, CheckIcon, cn, EmptyState, Notice, ScoreRing, scoreColor, SeverityBadge } from "@/components/ui";
 import { getDb } from "@/db";
 import { drafts, issues, pages, type Audit, type Draft, type Website } from "@/db/schema";
 import { aiEnabled } from "@/lib/aeo/ai-drafts";
@@ -31,6 +31,20 @@ import { reviewerName, ScoreBreakdown } from "./score-breakdown";
 import { CompetitorStandings } from "./tracking-tab";
 
 export function StatusBanner({ site, checkoutCancelled }: { site: Website; checkoutCancelled: boolean }) {
+  if (site.agencyId) {
+    if (site.status === "active") return null;
+    return (
+      <Notice
+        tone={site.status === "past_due" ? "amber" : "red"}
+        title={site.status === "past_due" ? "Your agency's renewal payment failed" : "Your agency plan isn't active"}
+        action={<ButtonLink href="/dashboard/agency" variant="secondary" size="sm">Go to Agency</ButtonLink>}
+      >
+        {site.status === "past_due"
+          ? "Audits keep running for now. Update your payment method to avoid interruption."
+          : "Audits are stopped for this client. Its history is kept."}
+      </Notice>
+    );
+  }
   switch (site.status) {
     case "pending_payment":
       return (

@@ -268,7 +268,16 @@ PLANS.agency.spotlight = {
   ],
 };
 
-export const PLAN_LIST: Plan[] = PLAN_IDS.map((id) => PLANS[id]);
+/**
+ * Whether new customers can buy the plan. The old single-customer Agency plan can't be bought any
+ * more (agency-plans.ts replaced it), but keeps working for websites already on it.
+ */
+export function isPlanForSale(id: PlanId): boolean {
+  return id !== "agency";
+}
+
+/** The plans on sale, for pricing and plan pickers. */
+export const PLAN_LIST: Plan[] = PLAN_IDS.filter(isPlanForSale).map((id) => PLANS[id]);
 
 export function isPlanId(value: unknown): value is PlanId {
   return typeof value === "string" && (PLAN_IDS as readonly string[]).includes(value);
@@ -306,9 +315,9 @@ export function canUseSeoAnalytics(plan: PlanId, isAdmin = false): boolean {
   return isAdmin || PLANS[plan].seoAnalytics;
 }
 
-/** "Starter, Growth, Pro and Agency": the paid plans, for messages about what they include. */
+/** "Starter, Growth and Pro": the paid plans on sale, for messages about what they include. */
 export const PAID_PLAN_NAMES = (() => {
-  const names = PLAN_IDS.filter((id) => id !== "free").map((id) => PLANS[id].name);
+  const names = PLAN_LIST.filter((p) => p.id !== "free").map((p) => p.name);
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 })();
 
@@ -319,7 +328,7 @@ export function hasYearly(plan: Plan): boolean {
 
 /** Paid plans that can be billed yearly, for messages: "Starter, Growth and Pro". */
 export const YEARLY_PLAN_NAMES = (() => {
-  const names = PLAN_IDS.map((id) => PLANS[id]).filter(hasYearly).map((p) => p.name);
+  const names = PLAN_LIST.filter(hasYearly).map((p) => p.name);
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 })();
 

@@ -5,11 +5,15 @@ import { LogoutButton } from "@/components/dashboard/logout-button";
 import { DASHBOARD_LINKS } from "@/components/dashboard/links";
 import { NavLinks } from "@/components/dashboard/nav-links";
 import { Logo, Skeleton } from "@/components/ui";
+import { AGENCY_TIER_IDS } from "@/lib/constants";
+import { productIdForTier } from "@/lib/dodo";
+import { findAgency } from "@/lib/server/agency";
 import { requireUser } from "@/lib/server/auth";
 import { unreadMessageCount } from "@/lib/server/messages";
 
-// The nav renders twice (sidebar + small-screen strip); dedupe the query within a request.
+// The nav renders twice (sidebar + small-screen strip); dedupe the queries within a request.
 const getUnreadCount = cache(unreadMessageCount);
+const showsAgency = cache(async (userId: string) => AGENCY_TIER_IDS.every(productIdForTier) || (await findAgency(userId)) !== null);
 
 export const metadata: Metadata = {
   title: { default: "Dashboard", template: "%s · CrawlSite.si" },
@@ -37,11 +41,17 @@ async function NavLinksWithCounts({ vertical = false }: { vertical?: boolean }) 
   const user = await requireUser();
   // The badge is non-essential: if the query fails (e.g. migrations not yet
   // applied), log it and render the nav without a count instead of erroring.
-  const unread = await getUnreadCount(user.id).catch((error: unknown) => {
-    console.error("[dashboard] unread message count failed:", error);
-    return 0;
-  });
-  return <NavLinks unreadMessages={unread} isAdmin={user.isAdmin} vertical={vertical} />;
+  const [unread, showAgency] = await Promise.all([
+    getUnreadCount(user.id).catch((error: unknown) => {
+      console.error("[dashboard] unread message count failed:", error);
+      return 0;
+    }),
+    showsAgency(user.id).catch((error: unknown) => {
+      console.error("[dashboard] agency lookup failed:", error);
+      return false;
+    }),
+  ]);
+  return <NavLinks unreadMessages={unread} isAdmin={user.isAdmin} showAgency={showAgency} vertical={vertical} />;
 }
 
 async function UserMenu() {

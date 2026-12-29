@@ -28,7 +28,7 @@ export function AddWebsiteForm({
   const [interval, setInterval_] = useState<BillingInterval>(
     initialInterval === "yearly" && PLANS[initialPlan].priceMonthly > 0 && !hasYearly(PLANS[initialPlan]) ? "monthly" : initialInterval,
   );
-  // Agency is monthly only: switching to yearly moves an Agency pick to Pro, the same plan without Reddit.
+  // A paid plan without yearly billing can't stay picked when switching to yearly.
   const setBilling = (next: BillingInterval) => {
     setInterval_(next);
     if (next === "yearly" && PLANS[plan].priceMonthly > 0 && !hasYearly(PLANS[plan])) setPlan("pro");

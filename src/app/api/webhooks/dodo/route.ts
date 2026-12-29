@@ -1,7 +1,9 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "@/db";
 import { webhookEvents } from "@/db/schema";
+import { isAgencySubscription, notifyAgencySync, syncAgencyPayment, syncAgencySubscription } from "@/lib/agency-billing";
 import { notifyAfterSync, syncFromPayment, syncSubscription } from "@/lib/billing";
+import { reverseTopup } from "@/lib/credits";
 import { getDodo } from "@/lib/dodo";
 
 type DodoWebhookEvent = ReturnType<ReturnType<typeof getDodo>["webhooks"]["unwrap"]>;
@@ -11,15 +13,30 @@ function isSubscriptionEvent(event: DodoWebhookEvent): event is SubscriptionEven
   return event.type.startsWith("subscription.");
 }
 
+/** Subscription events Dodo sends once a payment has gone through, so they may add monthly credits. */
+const PAID_EVENTS = new Set(["subscription.active", "subscription.renewed", "subscription.plan_changed"]);
+
 async function handleEvent(event: DodoWebhookEvent): Promise<void> {
   if (isSubscriptionEvent(event)) {
+    if (await isAgencySubscription(event.data)) {
+      await notifyAgencySync(await syncAgencySubscription(event.data, { paid: PAID_EVENTS.has(event.type) }));
+      return;
+    }
     // Payloads carry the subscription's latest state, so syncing is idempotent and order-independent.
     await notifyAfterSync(await syncSubscription(event.data));
     return;
   }
   if (event.type === "payment.succeeded") {
+    if (await syncAgencyPayment(event.data)) return;
     // Links the subscription via our checkout session even if subscription metadata is missing.
     await notifyAfterSync(await syncFromPayment(event.data));
+    return;
+  }
+  // Money returned for a credit top-up takes its unspent credits back. Other payments aren't affected.
+  if (event.type === "refund.succeeded" && event.data.is_partial) {
+    console.warn("[webhook] partial refund: adjust credits by hand if it was a top-up", { paymentId: event.data.payment_id });
+  } else if (event.type === "refund.succeeded" || event.type === "dispute.lost") {
+    await reverseTopup(getDb(), event.data.payment_id);
   }
 }
 

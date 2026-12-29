@@ -3,6 +3,7 @@ import type { Database } from "@/db";
 import { audits, repoCommits, websites } from "@/db/schema";
 import { enqueueAudit } from "./audits";
 import { AUTOMATION_STATUSES } from "./constants";
+import { CreditError } from "./credits";
 import { PLANS } from "./plans";
 
 /** Commits wait at most this long, even when new ones keep arriving. */
@@ -54,6 +55,10 @@ export async function scheduleCommitAudits(db: Database, now = new Date()): Prom
         .set({ auditId: id })
         .where(and(eq(repoCommits.websiteId, site.websiteId), isNull(repoCommits.auditId), lte(repoCommits.createdAt, deployed)));
       return id;
+    }).catch((err: unknown) => {
+      // An agency without credits: the commits wait until it has some.
+      if (err instanceof CreditError) return null;
+      throw err;
     });
     if (auditId) queued++;
   }

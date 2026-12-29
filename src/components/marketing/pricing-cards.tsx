@@ -13,15 +13,15 @@ export function PricingCards() {
       <div className="mb-10 flex justify-center">
         <BillingToggle value={interval} onChange={setBilling} />
       </div>
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {/* Yearly billing lists only the plans that offer it (Agency is monthly only). */}
+      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+        {/* Yearly billing lists only the plans that offer it. */}
         {PLAN_LIST.filter((plan) => interval === "monthly" || plan.priceMonthly === 0 || hasYearly(plan)).map((plan) => {
           const yearly = interval === "yearly" && plan.priceYearly > 0;
           return (
             <div
               key={plan.id}
               className={cn(
-                "reveal card-glow relative flex flex-col rounded-2xl border bg-surface p-8",
+                "reveal card-glow relative flex flex-col rounded-2xl border bg-surface p-8 lg:p-6",
                 plan.highlighted ? "border-aurora-600 ring-1 ring-aurora-600" : "border-ink-200",
               )}
             >

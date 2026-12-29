@@ -2,6 +2,7 @@
 import { and, asc, desc, eq, gt, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { drafts, githubPullRequests, users, websites, type GithubPullRequest, type Website } from "@/db/schema";
+import { chargeWebsite, CreditError } from "../credits";
 import { canUseGithubPullRequests, githubLimits } from "../plans";
 import { appUrl } from "../env";
 import { aiEnabled } from "../aeo/ai-provider";
@@ -158,11 +159,15 @@ export async function pullRequestUsage(websiteId: string): Promise<{ used: numbe
   };
 }
 
-/** Queues a pull request for the worker to prepare and open. */
+/** Queues a pull request for the worker to prepare and open. Costs an agency credits; throws CreditError without enough. */
 export async function queuePullRequest(site: Website): Promise<GithubPullRequest> {
   if (!site.githubRepo) throw new GithubError("Choose a repository first.", 409);
-  const [row] = await getDb().insert(githubPullRequests).values({ websiteId: site.id, repo: site.githubRepo, state: "queued" }).returning();
-  return row;
+  const repo = site.githubRepo;
+  return getDb().transaction(async (tx) => {
+    const [row] = await tx.insert(githubPullRequests).values({ websiteId: site.id, repo, state: "queued" }).returning();
+    await chargeWebsite(tx, site.id, "pull_request", row.id);
+    return row;
+  });
 }
 
 export type AutoPullRequestResult =
@@ -174,7 +179,8 @@ export type AutoPullRequestResult =
   | "open"
   | "no_fixes"
   | "nothing_new"
-  | "limit";
+  | "limit"
+  | "no_credits";
 
 /** Whether an automatic pull request should be queued now, and if not, why not. Pure, for testing. */
 export function autoPullRequestDecision(input: {
@@ -248,20 +254,28 @@ export async function autoQueuePullRequest(websiteId: string): Promise<AutoPullR
       states: prs.map((p) => p.state),
       pendingFixes: connected ? (await pendingFixes(site.id)).length : 0,
       used: connected ? (await pullRequestUsage(site.id)).used : 0,
-      perMonth: githubLimits(site.plan, isAdmin).perMonth,
+      // Credits, not a monthly allowance, limit an agency's client websites.
+      perMonth: site.agencyId ? Infinity : githubLimits(site.plan, isAdmin).perMonth,
     });
     if (decision) return decision;
 
-    const inserted = await db.execute(sql`
-      insert into ${githubPullRequests} (website_id, repo, state, automatic)
-      select ${site.id}, ${site.githubRepo}, 'queued', true
-      where not exists (
-        select 1 from ${githubPullRequests}
-        where website_id = ${site.id} and state in ('queued', 'running', 'open')
-      )
-    `);
-    return (inserted.rowCount ?? 0) > 0 ? "queued" : "busy";
+    return await db.transaction(async (tx) => {
+      const inserted = await tx.execute<{ id: string }>(sql`
+        insert into ${githubPullRequests} (website_id, repo, state, automatic)
+        select ${site.id}, ${site.githubRepo}, 'queued', true
+        where not exists (
+          select 1 from ${githubPullRequests}
+          where website_id = ${site.id} and state in ('queued', 'running', 'open')
+        )
+        returning id
+      `);
+      const job = inserted.rows[0];
+      if (!job) return "busy";
+      await chargeWebsite(tx, site.id, "pull_request", job.id);
+      return "queued";
+    });
   } catch (err) {
+    if (err instanceof CreditError) return "no_credits";
     console.error("[github] automatic pull request failed to queue", { websiteId }, err instanceof Error ? err.message : err);
     return "not_connected";
   }

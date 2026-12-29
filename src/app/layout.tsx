@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
-import { Analytics } from "@vercel/analytics/next";
+import { Analytics } from "@/components/analytics";
 import { appUrl } from "@/lib/env";
 import { SITE_PAGES } from "@/lib/site-pages";
 import "./globals.css";
@@ -28,6 +28,14 @@ export const metadata: Metadata = {
     template: "%s · CrawlSite.si",
   },
   description: SITE_PAGES[0].description,
+  // Set here rather than as files in this folder, which a page couldn't replace: client reports use the agency's logo.
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "16x16 32x32 48x48", type: "image/x-icon" },
+      { url: "/icon.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: { url: "/apple-icon.png", sizes: "180x180", type: "image/png" },
+  },
   applicationName: "CrawlSite.si",
   authors: [{ name: "CrawlSite.si", url: "/about" }],
   // No index/follow here: it would contradict the noindex Next.js adds to 404 pages.

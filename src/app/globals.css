@@ -252,3 +252,63 @@ body {
     animation: none !important;
   }
 }
+
+/*
+ * Client reports are light: most logos are made for a white background, and they print well.
+ * The page replaces `--color-aurora-600` with the agency's color.
+ */
+.report {
+  color-scheme: light;
+  --color-canvas: #f7f7f8;
+  --color-surface: #ffffff;
+  --color-ink-50: #fafafa;
+  --color-ink-100: #f1f1f3;
+  --color-ink-200: #e4e4e7;
+  --color-ink-300: #d4d4d8;
+  --color-ink-400: #a1a1aa;
+  --color-ink-500: #66666f;
+  --color-ink-600: #52525b;
+  --color-ink-700: #3f3f46;
+  --color-ink-800: #27272a;
+  --color-ink-900: #18181b;
+  --color-ink-950: #000000;
+  --color-aurora-600: #2563eb;
+  --color-emerald-600: #047857;
+  --color-rose-600: #be123c;
+  background-color: var(--color-canvas);
+  color: var(--color-ink-900);
+}
+
+/* The dark page behind the report would show below it, and on printed pages. */
+html:has(.report),
+body:has(.report) {
+  background: #f7f7f8;
+}
+
+@media print {
+  html:has(.report),
+  body:has(.report) {
+    background: #ffffff;
+  }
+  .report {
+    --color-canvas: #ffffff;
+    print-color-adjust: exact;
+  }
+  /* Browsers split blocks across pages more reliably than flex items. */
+  body:has(.report),
+  .report,
+  .report > div {
+    display: block;
+    min-height: 0;
+  }
+  .report h2 {
+    break-after: avoid;
+  }
+  .report section > div > *,
+  .report tr {
+    break-inside: avoid;
+  }
+  .report details:not([open]) {
+    display: none;
+  }
+}

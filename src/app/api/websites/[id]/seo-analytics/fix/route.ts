@@ -1,5 +1,6 @@
 import { aiEnabled, AiAuthError, AI_KEY_HINT } from "@/lib/aeo/ai-provider";
 import { draftPageSeoFix } from "@/lib/aeo/search-answers";
+import { CreditError, withPageFixCharge } from "@/lib/credits";
 import { canUseSeoAnalytics, PLANS, SEO_ANALYTICS_PLAN_MESSAGE } from "@/lib/plans";
 import { rateLimit } from "@/lib/rate-limit";
 import { assertSameOrigin, HttpError, ok, readJsonBody, requireApiUser, str, tooManyRequests, withApi } from "@/lib/server/api";
@@ -43,9 +44,10 @@ export const POST = withApi(async (req: Request, ctx: RouteContext<"/api/website
   }
   const context = await pageContext(site.id, page);
   try {
-    const fix = await draftPageSeoFix(context, queries);
+    const fix = await withPageFixCharge(site.id, () => draftPageSeoFix(context, queries));
     return ok({ fix, current: { title: context.title, description: context.description }, queries: queries.slice(0, 8), remaining: rl.remaining });
   } catch (err) {
+    if (err instanceof CreditError) throw err;
     if (err instanceof AiAuthError) throw new HttpError(503, "AI_NOT_CONFIGURED", "The AI provider rejected the server's API key.");
     console.error("[seo-fix] failed", err instanceof Error ? err.message : err);
     throw new HttpError(502, "AI_ERROR", "The AI couldn't write a fix right now. Please try again in a moment.");

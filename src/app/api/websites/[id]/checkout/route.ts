@@ -6,7 +6,7 @@ import { cancelFreeSubscription, joinSharedSubscription } from "@/lib/billing";
 import { CHECKOUT_ALLOWED_STATUSES, isBillingInterval } from "@/lib/constants";
 import { isFreeWebsite } from "@/lib/dodo";
 import { automationStartedEmail, sendEmailSafely } from "@/lib/email";
-import { billingFor, isPlanId, PLANS } from "@/lib/plans";
+import { billingFor, isPlanForSale, isPlanId, PLANS } from "@/lib/plans";
 import { rateLimit } from "@/lib/rate-limit";
 import {
   assertSameOrigin,
@@ -19,7 +19,7 @@ import {
 } from "@/lib/server/api";
 import { assertProductAvailable, createCheckoutForWebsite } from "@/lib/server/checkout";
 import { findUnstartedFreeWebsite, releaseUnstartedFreeTrial } from "@/lib/server/free-trial";
-import { getOwnedWebsite } from "@/lib/server/websites";
+import { assertNotClientWebsite, getOwnedWebsite } from "@/lib/server/websites";
 
 /**
  * Starts a new checkout for a website that is on Free, unpaid, failed, cancelled or expired,
@@ -30,6 +30,7 @@ export const POST = withApi(async (req: Request, ctx: RouteContext<"/api/website
   const user = await requireApiUser();
   const { id } = await ctx.params;
   const site = await getOwnedWebsite(user.id, id);
+  assertNotClientWebsite(site);
   const upgrading = isFreeWebsite(site);
   if (!upgrading && !CHECKOUT_ALLOWED_STATUSES.includes(site.status)) {
     throw new HttpError(409, "ALREADY_SUBSCRIBED", "This website already has an active plan.");
@@ -50,6 +51,7 @@ export const POST = withApi(async (req: Request, ctx: RouteContext<"/api/website
     });
     return ok({ websiteId: site.id, status: "active" });
   }
+  if (!isPlanForSale(plan)) throw new HttpError(400, "VALIDATION_ERROR", "This plan is no longer sold. Choose another one.", { field: "plan" });
   const interval = billingFor(PLANS[plan], isBillingInterval(body.interval) ? body.interval : "monthly");
   assertProductAvailable(plan, interval);
   const limit = await rateLimit(`checkout:user:${user.id}`, 20, 60 * 60);

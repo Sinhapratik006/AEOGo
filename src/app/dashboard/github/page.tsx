@@ -18,6 +18,7 @@ import { getDb } from "@/db";
 import { audits, githubConnections, repoCommits, websites, type GithubConnection, type Website } from "@/db/schema";
 import { appUrl } from "@/lib/env";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { CREDIT_COSTS } from "@/lib/agency-plans";
 import { canUseGithubPullRequests, githubLimits, PAID_PLAN_NAMES, PLANS } from "@/lib/plans";
 import { requireUser } from "@/lib/server/auth";
 import { GITHUB_SECTION, githubAppConfig, GithubError, installationRepos, type RepoOption } from "@/lib/server/github-app";
@@ -163,7 +164,7 @@ async function GithubSection({ searchParams }: Pick<PageProps<"/dashboard/github
           )}
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-semibold text-ink-900">{site.domain}</h2>
-            <Badge tone="gray">{PLANS[site.plan].name}</Badge>
+            <Badge tone="gray">{site.agencyId ? "Agency client" : PLANS[site.plan].name}</Badge>
             <Link href={`/dashboard/websites/${site.id}`} className="text-sm text-ink-500 hover:text-ink-800">
               Website report →
             </Link>
@@ -171,7 +172,7 @@ async function GithubSection({ searchParams }: Pick<PageProps<"/dashboard/github
           <PullRequestsCard
             site={site}
             allowed={canUseGithubPullRequests(site.plan, user.isAdmin)}
-            limits={githubLimits(site.plan, user.isAdmin)}
+            limits={{ ...githubLimits(site.plan, user.isAdmin), ...(site.agencyId && { perMonth: Infinity }) }}
             configured={configured}
             connected={Boolean(conn)}
             repos={repos}
@@ -360,7 +361,11 @@ async function PullRequestsCard({
           </Link>
           <DisconnectRepoButton websiteId={site.id} />
         </div>
-        <AutoPullRequestSwitch websiteId={site.id} on={site.githubAutoPullRequests} />
+        <AutoPullRequestSwitch
+          websiteId={site.id}
+          on={site.githubAutoPullRequests}
+          limitText={site.agencyId ? `and each one costs ${CREDIT_COSTS.pull_request} credits` : undefined}
+        />
         {busy ? (
           <div className="flex items-start gap-3 rounded-lg bg-aurora-50 p-3 text-sm text-aurora-900 ring-1 ring-aurora-200" role="status">
             <Spinner />
@@ -406,7 +411,10 @@ async function PullRequestsCard({
               <OpenPullRequestButton websiteId={site.id} fixCount={fixes.length} retry={latest?.state === "failed" || latest?.state === "empty"} />
             )}
             <p className="text-xs text-ink-500">
-              {usage.used} of {limits.perMonth} pull requests used in the last 30 days · AI adds new content to up to {limits.aiPages} page
+              {site.agencyId
+                ? `A pull request costs ${CREDIT_COSTS.pull_request} credits`
+                : `${usage.used} of ${limits.perMonth} pull requests used in the last 30 days`}{" "}
+              · AI adds new content to up to {limits.aiPages} page
               {limits.aiPages === 1 ? "" : "s"} per pull request.
             </p>
             {fixes.length > 0 && (
@@ -470,14 +478,22 @@ function CommitChecksCard({ site }: { site: Website }) {
   }
   const base = appUrl();
   return (
-    <RepoConnection
-      websiteId={site.id}
-      webhookUrl={`${base}/api/webhooks/github/${site.id}`}
-      secret={site.repoSecret}
-      repoName={site.repoName}
-      deployMinutes={site.repoDeployMinutes}
-      localOnly={/^https?:\/\/(localhost|127\.|\[::1\])/.test(base)}
-    />
+    <div className="space-y-2">
+      <RepoConnection
+        websiteId={site.id}
+        webhookUrl={`${base}/api/webhooks/github/${site.id}`}
+        secret={site.repoSecret}
+        repoName={site.repoName}
+        deployMinutes={site.repoDeployMinutes}
+        localOnly={/^https?:\/\/(localhost|127\.|\[::1\])/.test(base)}
+      />
+      {site.agencyId && (
+        <p className="text-xs text-ink-500">
+          Each commit check is an audit and costs {CREDIT_COSTS.audit} credit. There are up to {perDay} a day, and pushes close
+          together share one.
+        </p>
+      )}
+    </div>
   );
 }
 

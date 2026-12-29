@@ -1,5 +1,7 @@
 import "server-only";
 import { APIError as DodoAPIError } from "dodopayments";
+import { unstable_rethrow } from "next/navigation";
+import { CreditError } from "@/lib/credits";
 import { appUrl, ConfigError } from "@/lib/env";
 import { getSessionUser, type SessionUser } from "./session";
 
@@ -37,10 +39,14 @@ export function withApi<Args extends unknown[]>(handler: (...args: Args) => Prom
     try {
       return await handler(...args);
     } catch (err) {
+      unstable_rethrow(err); // Next.js's own signals, such as "this route needs a request".
       if (err instanceof HttpError) {
         const headers: Record<string, string> = {};
         if (typeof err.extra.retryAfterSeconds === "number") headers["Retry-After"] = String(err.extra.retryAfterSeconds);
         return apiError(err.status, err.code, err.message, err.extra, headers);
+      }
+      if (err instanceof CreditError) {
+        return apiError(err.code === "INSUFFICIENT_CREDITS" ? 402 : 409, err.code, err.message, err.extra);
       }
       if (err instanceof ConfigError) {
         console.error("[api] configuration error:", err.message);

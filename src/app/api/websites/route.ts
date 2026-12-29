@@ -6,8 +6,7 @@ import { cancelFreeSubscription, joinSharedSubscription } from "@/lib/billing";
 import { isBillingInterval, LIVE_SUBSCRIPTION_STATUSES } from "@/lib/constants";
 import { isFreeWebsite } from "@/lib/dodo";
 import { automationStartedEmail, sendEmailSafely } from "@/lib/email";
-import { checkPublicHostname, safeFetch } from "@/lib/net/safe-fetch";
-import { billingFor, isPlanId, PLANS } from "@/lib/plans";
+import { billingFor, isPlanForSale, isPlanId, PLANS } from "@/lib/plans";
 import { rateLimit } from "@/lib/rate-limit";
 import {
   assertSameOrigin,
@@ -21,6 +20,7 @@ import {
 } from "@/lib/server/api";
 import { assertProductAvailable, createCheckoutForWebsite } from "@/lib/server/checkout";
 import { claimFreeTrial, findUnstartedFreeWebsite, releaseUnstartedFreeTrial, FREE_TRIAL_USED_CODE, FREE_TRIAL_USED_MESSAGE } from "@/lib/server/free-trial";
+import { assertNotClientWebsite, assertPublicWebsite } from "@/lib/server/websites";
 import { normalizeWebsiteUrl } from "@/lib/url";
 
 export const GET = withApi(async () => {
@@ -43,15 +43,6 @@ export const GET = withApi(async () => {
   return ok({ websites: rows });
 });
 
-async function reachabilityProblem(url: string): Promise<string | null> {
-  try {
-    const res = await safeFetch(`${url}/`, { timeoutMs: 10_000, maxBytes: 256 * 1024 });
-    return res.status >= 500 ? `the server responded with HTTP ${res.status}` : null;
-  } catch (err) {
-    return (err as Error).message;
-  }
-}
-
 /** Adds a website (or reuses the customer's existing entry for it) and starts a Dodo checkout. */
 export const POST = withApi(async (req: Request) => {
   assertSameOrigin(req);
@@ -59,7 +50,7 @@ export const POST = withApi(async (req: Request) => {
   const body = await readJsonBody(req);
 
   const plan = body.plan;
-  if (!isPlanId(plan)) throw new HttpError(400, "VALIDATION_ERROR", "Choose a plan.", { field: "plan" });
+  if (!isPlanId(plan) || !isPlanForSale(plan)) throw new HttpError(400, "VALIDATION_ERROR", "Choose a plan.", { field: "plan" });
   const normalized = normalizeWebsiteUrl(str(body.url, 2048));
   if (!normalized.ok) throw new HttpError(400, "VALIDATION_ERROR", normalized.error, { field: "url" });
 
@@ -73,27 +64,14 @@ export const POST = withApi(async (req: Request) => {
     if (!limit.ok) throw tooManyRequests(limit.retryAfterSeconds);
   }
 
-  const host = await checkPublicHostname(normalized.domain);
-  if (!host.ok) {
-    throw host.reason === "not_found"
-      ? new HttpError(422, "DOMAIN_NOT_FOUND", `We couldn't find ${normalized.domain}. Check the spelling and try again.`, {
-          field: "url",
-        })
-      : new HttpError(422, "DOMAIN_NOT_ALLOWED", `${normalized.domain} doesn't point to a public website.`, { field: "url" });
-  }
-  if (body.skipReachabilityCheck !== true) {
-    const problem = await reachabilityProblem(normalized.url);
-    if (problem) {
-      throw new HttpError(
-        422,
-        "UNREACHABLE",
-        `We couldn't load ${normalized.url} (${problem}). If your site is online, you can continue anyway.`,
-        { field: "url" },
-      );
-    }
-  }
+  await assertPublicWebsite(normalized, body.skipReachabilityCheck === true);
 
   const db = getDb();
+  const [client] = await db
+    .select({ agencyId: websites.agencyId, domain: websites.domain })
+    .from(websites)
+    .where(and(eq(websites.userId, user.id), eq(websites.url, normalized.url)));
+  if (client) assertNotClientWebsite(client);
 
   if (isFree) {
     // One lifetime free trial per user: the claim and the website insert happen
@@ -188,7 +166,7 @@ export const POST = withApi(async (req: Request) => {
     await db.update(websites).set({ plan, updatedAt: new Date() }).where(eq(websites.id, site.id));
   }
 
-  // Growth, Pro and Agency cover several websites: use a free slot on a plan the customer already pays for.
+  // Growth and Pro cover several websites: use a free slot on a plan the customer already pays for.
   if (await db.transaction((tx) => joinSharedSubscription(tx, site.id, plan))) {
     if (upgrading && site.subscriptionId) await cancelFreeSubscription(site.subscriptionId);
     await sendEmailSafely(automationStartedEmail(user.email, user.name, site.domain, site.id));

@@ -1,6 +1,10 @@
-import { Faq } from "@/components/marketing/faq";
+import { AgencyPricing } from "@/components/marketing/agency-pricing";
+import { AGENCY_FAQ_ITEMS, Faq } from "@/components/marketing/faq";
 import { PricingCards } from "@/components/marketing/pricing-cards";
 import { JsonLd } from "@/components/ui";
+import { AGENCY_TIERS } from "@/lib/agency-plans";
+import { AGENCY_TIER_IDS } from "@/lib/constants";
+import { agencyPlansOnSale } from "@/lib/dodo";
 import { appUrl } from "@/lib/env";
 import { pageMetadata } from "@/lib/page-metadata";
 import { auditIntervalLabel, manualAuditLabel, PLAN_LIST, websitesLabel } from "@/lib/plans";
@@ -47,7 +51,7 @@ function pricingJsonLd(): Record<string, unknown> {
         operatingSystem: "Web",
         url: `${base}/`,
         publisher: { "@id": `${base}/#organization` },
-        offers: PLAN_LIST.map((plan) => ({
+        offers: [...PLAN_LIST.map((plan) => ({
           "@type": "Offer",
           name: `${plan.name} plan`,
           description: plan.tagline,
@@ -85,6 +89,22 @@ function pricingJsonLd(): Record<string, unknown> {
             ],
           }),
         })),
+        ...(agencyPlansOnSale() ? AGENCY_TIER_IDS.map((id) => AGENCY_TIERS[id]) : []).map((tier) => ({
+          "@type": "Offer",
+          name: `${tier.name} plan`,
+          description: `${tier.maxSites === null ? "Unlimited client websites" : `Up to ${tier.maxSites} client websites`} and ${tier.monthlyCredits} credits a month`,
+          price: tier.priceMonthly.toFixed(2),
+          priceCurrency: "USD",
+          url: `${base}/pricing#agencies`,
+          priceSpecification: {
+            "@type": "UnitPriceSpecification",
+            price: tier.priceMonthly.toFixed(2),
+            priceCurrency: "USD",
+            billingDuration: 1,
+            billingIncrement: 1,
+            unitCode: "MON",
+          },
+        }))],
       },
     ],
   };
@@ -98,7 +118,7 @@ export default function PricingPage() {
         <div className="mx-auto max-w-6xl px-4 pt-16 pb-10 text-center sm:px-6">
           <h1 className="text-4xl font-bold tracking-tight text-ink-900 sm:text-5xl">Pricing</h1>
           <p className="mx-auto mt-4 max-w-2xl text-lg text-ink-600">
-            Growth covers 2 websites, Pro and Agency cover 3 on a single subscription. Agency adds Reddit marketing. Pay monthly, or pay Starter, Growth or Pro yearly and get 2 months free. Start with the free plan, or subscribe and enter your URL — the AEO automation starts immediately.
+            Growth covers 2 websites and Pro covers 3 on a single subscription. Pay monthly, or pay yearly and get 2 months free. Managing websites for clients? See the{" "}<a href="#agencies" className="font-medium text-aurora-600 hover:underline">agency plans</a>. Start with the free plan, or subscribe and enter your URL — the AEO automation starts immediately.
           </p>
         </div>
       </section>
@@ -106,6 +126,7 @@ export default function PricingPage() {
       <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
         <h2 className="sr-only">Plans</h2>
         <PricingCards />
+        <AgencyPricing />
       </section>
 
       <section className="mx-auto max-w-5xl px-4 pb-20 sm:px-6">
@@ -154,6 +175,10 @@ export default function PricingPage() {
           <h2 className="text-2xl font-bold tracking-tight text-ink-900">Questions</h2>
           <div className="mt-6">
             <Faq />
+          </div>
+          <h2 className="mt-14 text-2xl font-bold tracking-tight text-ink-900">Questions about agency plans</h2>
+          <div className="mt-6">
+            <Faq items={AGENCY_FAQ_ITEMS} />
           </div>
         </div>
       </section>

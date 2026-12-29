@@ -1,3 +1,6 @@
+import { AGENCY_TIERS, CREDIT_COSTS } from "@/lib/agency-plans";
+import { AGENCY_TIER_IDS } from "@/lib/constants";
+import { agencyPlansOnSale } from "@/lib/dodo";
 import { appUrl } from "@/lib/env";
 import { auditIntervalLabel, PLAN_LIST, websitesLabel } from "@/lib/plans";
 
@@ -8,16 +11,28 @@ export function GET() {
       `- ${p.name}: $${p.priceMonthly}/month${p.priceYearly ? ` or $${p.priceYearly}/year` : ""} for ${websitesLabel(p.maxWebsites)}, up to ${p.maxPages} pages per audit, ${auditIntervalLabel(p.auditIntervalHours).toLowerCase()} automatic audits, ${p.aiDraftsPerAudit} AI-written fixes per audit.`,
   ).join("\n");
 
+  const agencyPlans = agencyPlansOnSale()
+    ? `
+## Agency plans
+
+An audit costs ${CREDIT_COSTS.audit} credit and a GitHub pull request with fixes costs ${CREDIT_COSTS.pull_request}.
+
+${AGENCY_TIER_IDS.map((id) => AGENCY_TIERS[id])
+  .map((t) => `- ${t.name}: $${t.priceMonthly}/month for ${t.maxSites === null ? "unlimited" : `up to ${t.maxSites}`} client websites, ${t.monthlyCredits} credits a month${t.whiteLabel ? ", white-label client reports" : ""}.`)
+  .join("\n")}
+`
+    : "";
+
   const body = `# CrawlSite.si
 
 > CrawlSite.si is an automated AEO (Answer Engine Optimization), SEO (Search Engine Optimization) and GEO (Generative Engine Optimization) service. It audits websites for Google and for AI engines such as ChatGPT, Perplexity, Claude, Gemini and Google AI Overviews, scores each of the three separately, writes the fixes with AI, and re-audits automatically.
 
-Customers subscribe to a plan (Growth covers 2 websites, Pro covers 3, other plans 1) and enter the website's URL. Once payment is confirmed, CrawlSite.si crawls the site and checks AEO signals (AI crawler access in robots.txt, llms.txt, structured data, answer-first content, JavaScript-dependent content), SEO signals (sitemaps, indexing, canonicals, titles and meta descriptions, headings, image alt text, internal links, HTTPS, speed and mobile) and GEO signals (statistics, cited sources, author and date signals, lists and tables, quotable paragraphs and brand entity markup). It then generates AI-written metadata, an llms.txt file, a corrected robots.txt and schema markup. Fixes are suggestions; CrawlSite.si never edits customer websites.
+Customers subscribe to a plan (Growth covers 2 websites, Pro covers 3, other plans 1) and enter the website's URL. Once payment is confirmed, CrawlSite.si crawls the site and checks AEO signals (AI crawler access in robots.txt, llms.txt, structured data, answer-first content, JavaScript-dependent content), SEO signals (sitemaps, indexing, canonicals, titles and meta descriptions, headings, image alt text, internal links, HTTPS, speed and mobile) and GEO signals (statistics, cited sources, author and date signals, lists and tables, quotable paragraphs and brand entity markup). It then generates AI-written metadata, an llms.txt file, a corrected robots.txt and schema markup. Fixes are suggestions or GitHub pull requests that customers review and publish themselves.
 
 ## Plans
 
 ${plans}
-
+${agencyPlans}
 ## Pages
 
 - [Home](${base}/): What CrawlSite.si does, how it works and frequently asked questions.

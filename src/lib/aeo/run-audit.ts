@@ -5,6 +5,7 @@ import { audits, drafts, issues, pages, users, websites, type Website } from "@/
 import { isAutomationStatus, type AuditTrigger, type DraftField, type Severity } from "../constants";
 import { auditReadyEmail, progressReportEmail, sendEmail, sendEmailSafely } from "../email";
 import { envInt } from "../env";
+import { nextAgencyAuditAt } from "../agency-plans";
 import { PLANS, type Plan } from "../plans";
 import { sendFreeAuditMessage } from "../server/free-audit-message";
 import { AiAuthError, aiEnabled, draftAnswerContent, draftMetadata } from "./ai-drafts";
@@ -488,7 +489,13 @@ async function executeAudit(auditId: string, website: Website, trigger: AuditTri
         latestScore: score,
         lastAuditAt: finishedAt,
         // Commit checks that skipped AI visibility don't postpone the regular audit that measures it.
-        ...(carriedVisibility ? {} : { nextAuditAt: new Date(finishedAt.getTime() + plan.auditIntervalHours * 3_600_000) }),
+        ...(carriedVisibility
+          ? {}
+          : {
+              nextAuditAt: website.agencyId
+                ? nextAgencyAuditAt(website.auditSchedule, finishedAt)
+                : new Date(finishedAt.getTime() + plan.auditIntervalHours * 3_600_000),
+            }),
         updatedAt: finishedAt,
       })
       .where(eq(websites.id, website.id));

@@ -11,7 +11,7 @@ import { buttonClasses, cn } from "../ui";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger";
 
-function ActionButton({
+export function ActionButton({
   children,
   onAction,
   variant = "secondary",
@@ -59,11 +59,17 @@ export function RunAuditButton({
   websiteId,
   disabled,
   nextAvailable,
+  cost,
+  compact,
 }: {
   websiteId: string;
   disabled?: boolean;
   /** Set when the plan's on-demand audits are used up, e.g. "in 6 days". */
   nextAvailable?: string;
+  /** Credits it costs, for an agency's client website. */
+  cost?: number;
+  /** Less prominent, for lists. */
+  compact?: boolean;
 }) {
   const router = useRouter();
   if (nextAvailable) {
@@ -78,14 +84,15 @@ export function RunAuditButton({
   }
   return (
     <ActionButton
-      variant="primary"
+      variant={compact ? "secondary" : "primary"}
       disabled={disabled}
       onAction={async () => {
         await api(`/api/websites/${websiteId}/audit`);
         router.refresh();
       }}
     >
-      Run audit now
+      {compact ? "Run audit" : "Run audit now"}
+      {cost !== undefined && ` · ${cost} credit${cost === 1 ? "" : "s"}`}
     </ActionButton>
   );
 }
@@ -159,19 +166,40 @@ export function ResumePlanButton({ websiteId }: { websiteId: string }) {
   );
 }
 
-export function RemoveWebsiteButton({ websiteId }: { websiteId: string }) {
+export function RemoveWebsiteButton({
+  websiteId,
+  isClient = false,
+  listedAs,
+}: {
+  websiteId: string;
+  isClient?: boolean;
+  /** The client's name, when the button is in the client list: the question names it, and the list stays open. */
+  listedAs?: string;
+}) {
   const router = useRouter();
   return (
     <ActionButton
       variant="ghost"
-      confirmText="Remove this website and its audit history? This can't be undone."
+      confirmText={
+        isClient
+          ? `Remove ${listedAs ?? "this client"} and its audit history? This can't be undone, and its report link stops working. Credits for work that hasn't started are returned.`
+          : "Remove this website and its audit history? This can't be undone."
+      }
       onAction={async () => {
         await api(`/api/websites/${websiteId}`, { method: "DELETE" });
-        router.push("/dashboard");
+        if (!listedAs) router.push(isClient ? "/dashboard/agency" : "/dashboard");
         router.refresh();
       }}
     >
-      Remove website
+      {listedAs ? (
+        <>
+          Remove<span className="sr-only"> {listedAs}</span>
+        </>
+      ) : isClient ? (
+        "Remove client"
+      ) : (
+        "Remove website"
+      )}
     </ActionButton>
   );
 }

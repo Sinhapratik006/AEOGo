@@ -4,6 +4,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
+import { ClientName, ClientScheduleSelect } from "@/components/dashboard/agency-clients";
+import { ClientSwitcher } from "@/components/dashboard/agency-overview";
 import { AutoRefresh, PendingPaymentSync } from "@/components/dashboard/auto-refresh";
 import {
   CancelPlanButton,
@@ -16,11 +18,13 @@ import {
 import { ButtonLink, Card, cn, Notice, Skeleton, StatusBadge } from "@/components/ui";
 import { getDb } from "@/db";
 import { audits, websites, type Audit, type Website } from "@/db/schema";
+import { CREDIT_COSTS } from "@/lib/agency-plans";
 import { CHECKOUT_ALLOWED_STATUSES, isAutomationStatus, isUuid } from "@/lib/constants";
 import { formatDateTime, relativeTime } from "@/lib/format";
 import { auditIntervalLabel, PLANS } from "@/lib/plans";
 import { sharedSeatOwner } from "@/lib/billing";
 import { peekRateLimit } from "@/lib/rate-limit";
+import { clientNames } from "@/lib/server/agency-clients";
 import { requireUser } from "@/lib/server/auth";
 import { ChecksTab, FixesTab, HistoryTab, PagesTab, ScoreCards, StatusBanner, VisibilityTab } from "./sections";
 import { GithubLink } from "./github-link";
@@ -88,6 +92,15 @@ function HeaderActions({
   /** Domain of the website whose subscription this one shares, if any. */
   sharedFrom?: string;
 }) {
+  if (site.agencyId) {
+    return (
+      <>
+        {isAutomationStatus(site.status) && <RunAuditButton websiteId={site.id} disabled={Boolean(openAudit)} cost={CREDIT_COSTS.audit} />}
+        {latestCompleted && <ExportLink auditId={latestCompleted.id} />}
+        <RemoveWebsiteButton websiteId={site.id} isClient />
+      </>
+    );
+  }
   if (isAutomationStatus(site.status)) {
     return (
       <>
@@ -139,11 +152,12 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
   if (!site) notFound();
 
   const plan = PLANS[site.plan];
-  const [auditList, sharedOwner, manualAllowance] = await Promise.all([
+  const [auditList, sharedOwner, manualAllowance, clients] = await Promise.all([
     db.select().from(audits).where(eq(audits.websiteId, site.id)).orderBy(desc(audits.queuedAt)).limit(30),
     sharedSeatOwner(site),
     // Same key and window as the "Run audit now" route, read without counting a click.
     peekRateLimit(`manual-audit:${site.id}`, plan.manualAuditsPerDay, plan.manualAuditWindowHours * 3600),
+    site.agencyId ? clientNames(site.agencyId) : [],
   ]);
   const openAudit = auditList.find((a) => a.status === "queued" || a.status === "running");
   const completed = auditList.filter((a) => a.status === "completed");
@@ -167,18 +181,22 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
 
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
-          <Link href="/dashboard" className="text-sm text-ink-500 hover:text-ink-700">
-            ← All websites
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href={site.agencyId ? "/dashboard/agency" : "/dashboard"} className="text-sm text-ink-500 hover:text-ink-700">
+              {site.agencyId ? "← All clients" : "← All websites"}
+            </Link>
+            {clients.length > 0 && <ClientSwitcher current={site.id} clients={clients} />}
+          </div>
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <h1 className="truncate text-2xl font-bold tracking-tight text-ink-900">{site.domain}</h1>
             <StatusBadge status={site.status} />
           </div>
+          {site.agencyId && <ClientName websiteId={site.id} name={site.clientName} />}
           <p className="mt-1 text-sm text-ink-500">
             <a href={site.url} target="_blank" rel="noopener noreferrer nofollow" className="hover:text-ink-700">
               {site.url}
             </a>{" "}
-            · {plan.name} plan
+            · {site.agencyId ? "Agency client" : `${plan.name} plan`}
             {sharedOwner && (
               <>
                 {" "}(included with{" "}
@@ -188,7 +206,7 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
                 )
               </>
             )}{" "}
-            · {auditIntervalLabel(plan.auditIntervalHours)} audits, up to {plan.maxPages.toLocaleString("en-US")} pages
+            · {!site.agencyId && `${auditIntervalLabel(plan.auditIntervalHours)} audits, `}up to {plan.maxPages.toLocaleString("en-US")} pages{site.agencyId && " per audit"}
           </p>
         </div>
         <div className="flex flex-wrap items-start gap-2">
@@ -219,7 +237,11 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
       )}
       {lastFailed && !openAudit && (
         <Notice tone="red" title={`The audit on ${formatDateTime(lastFailed.finishedAt ?? lastFailed.queuedAt)} failed`}>
-          {lastFailed.error ?? "Unknown error."} We&apos;ll retry automatically, or you can run an audit now.
+          {lastFailed.error ?? "Unknown error."} {" "}
+          {site.agencyId && "Its credit is returned within a few minutes. "}
+          {site.agencyId && site.auditSchedule === "off"
+            ? "You can run another audit now."
+            : "We'll retry automatically, or you can run an audit now."}
         </Notice>
       )}
 
@@ -234,14 +256,22 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
             </StatCard>
             <StatCard
               label="Next automatic audit"
-              sub={site.nextAuditAt ? formatDateTime(site.nextAuditAt) : undefined}
+              sub={
+                site.agencyId ? (
+                  <ClientScheduleSelect websiteId={site.id} domain={site.domain} schedule={site.auditSchedule} />
+                ) : site.nextAuditAt ? (
+                  formatDateTime(site.nextAuditAt)
+                ) : undefined
+              }
             >
               <span className="text-lg">
                 {!isAutomationStatus(site.status)
                   ? "Paused"
                   : openAudit
                     ? "Running now"
-                    : site.nextAuditAt
+                    : site.agencyId && site.auditSchedule === "off"
+                      ? "None"
+                      : site.nextAuditAt
                       ? relativeTime(site.nextAuditAt)
                       : "Scheduled"}
               </span>
@@ -291,7 +321,12 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
         isAutomationStatus(site.status) &&
         !lastFailed && (
           <Card className="p-8 text-center text-sm text-ink-600">
-            Your first audit will start in a moment. This page updates automatically.
+            {!site.agencyId
+              ? "Your first audit will start in a moment."
+              : site.auditSchedule === "off"
+                ? "No audit has run yet. Click Run audit now to start one."
+                : "The first audit starts as soon as your agency has a credit for it."}{" "}
+            This page updates automatically.
             <AutoRefresh intervalMs={5000} />
           </Card>
         )

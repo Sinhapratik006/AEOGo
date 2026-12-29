@@ -140,7 +140,15 @@ export function DisconnectGithubButton() {
 }
 
 /** Switch: crawlsite-si[bot] opens a pull request with the new fixes after each audit. */
-export function AutoPullRequestSwitch({ websiteId, on }: { websiteId: string; on: boolean }) {
+export function AutoPullRequestSwitch({
+  websiteId,
+  on,
+  limitText = "within your monthly allowance",
+}: {
+  websiteId: string;
+  on: boolean;
+  limitText?: string;
+}) {
   const router = useRouter();
   const [value, setValue] = useState(on);
   const [pending, setPending] = useState(false);
@@ -180,7 +188,7 @@ export function AutoPullRequestSwitch({ websiteId, on }: { websiteId: string; on
           <span className="font-medium text-ink-900">Open a pull request automatically after each audit</span>
           <span className="block text-ink-500">
             crawlsite-si[bot] sends the new fixes, keyword fixes included, as soon as an audit finishes. One pull request is open at a
-            time, within your monthly allowance.
+            time, {limitText}.
           </span>
         </span>
       </label>

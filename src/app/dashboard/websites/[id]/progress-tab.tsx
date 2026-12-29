@@ -1,7 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { ReportEmailsToggle } from "@/components/dashboard/report-emails-toggle";
-import { Card, cn, EmptyState, Notice, SeverityBadge } from "@/components/ui";
+import { Card, EmptyState, Notice, ScoreChange as Change, SeverityBadge } from "@/components/ui";
 import { getDb } from "@/db";
 import { audits, type Audit, type Website } from "@/db/schema";
 import {
@@ -14,17 +14,14 @@ import {
 import { buildProgressReport } from "@/lib/aeo/progress-report";
 import { formatDate } from "@/lib/format";
 import { PLANS } from "@/lib/plans";
+import { ReportLinkCard } from "./report-link-card";
+import { RankingTrends } from "./ranking-trends";
 
 const MAX_URLS = 5;
 
 function Delta({ before, after }: Pick<ScoreChange, "before" | "after">) {
   if (before === null || after === null) return <span className="text-ink-400">-</span>;
-  const delta = after - before;
-  return (
-    <span className={cn("font-semibold", delta > 0 ? "text-emerald-600" : delta < 0 ? "text-rose-600" : "text-ink-500")}>
-      {delta > 0 ? `+${delta}` : delta}
-    </span>
-  );
+  return <Change change={after - before} />;
 }
 
 function IssueChanges({ title, changes, empty }: { title: string; changes: IssueChange[]; empty: string }) {
@@ -92,11 +89,19 @@ function QuestionChanges({ title, changes, empty }: { title: string; changes: Qu
 /** Proof of results: what changed since the last audit, and since the website's first one. */
 export async function ProgressTab({ site, audit, previous }: { site: Website; audit: Audit; previous?: Audit }) {
   if (!previous) {
-    return (
+    const baseline = (
       <EmptyState
         title="Your baseline is saved"
         description="After your next audit, this page shows which problems were fixed, which AI answers you won or lost, and how your scores moved."
       />
+    );
+    return site.agencyId ? (
+      <div className="space-y-8">
+        <ReportLinkCard websiteId={site.id} />
+        {baseline}
+      </div>
+    ) : (
+      baseline
     );
   }
   const [report, [first]] = await Promise.all([
@@ -113,6 +118,7 @@ export async function ProgressTab({ site, audit, previous }: { site: Website; au
 
   return (
     <div className="space-y-8">
+      {site.agencyId && <ReportLinkCard websiteId={site.id} />}
       {PLANS[site.plan].progressEmails ? (
         <Notice
           tone="gray"
@@ -135,6 +141,8 @@ export async function ProgressTab({ site, audit, previous }: { site: Website; au
           Paid plans include a progress email with what was fixed, won and lost.
         </Notice>
       )}
+
+      {site.agencyId && <RankingTrends site={site} />}
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-ink-900">Score changes</h2>

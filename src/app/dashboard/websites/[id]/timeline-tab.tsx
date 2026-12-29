@@ -184,7 +184,8 @@ export async function TimelineTab({ site, isAdmin }: { site: Website; isAdmin: b
           <h2 className="font-semibold text-ink-900">Waiting to be checked</h2>
           <Commits commits={waiting} />
           <p className="text-xs text-ink-500">
-            We check about {site.repoDeployMinutes} minutes after your last push. Your plan includes {perDay} commit checks a day;
+            We check about {site.repoDeployMinutes} minutes after your last push. {site.agencyId ? "A check costs 1 credit, and there are up to" : "Your plan includes"} {perDay} commit
+            checks a day;
             after that, commits are checked together in the next one.
           </p>
         </Card>

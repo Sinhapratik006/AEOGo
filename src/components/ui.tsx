@@ -150,6 +150,15 @@ export function ScoreRing({ score, size = 64, label = "AEO score" }: { score: nu
   );
 }
 
+/** "+4" in green, "-4" in red. */
+export function ScoreChange({ change }: { change: number }) {
+  return (
+    <span className={cn("font-semibold", change > 0 ? "text-emerald-600" : change < 0 ? "text-rose-600" : "text-ink-500")}>
+      {change > 0 ? `+${change}` : change}
+    </span>
+  );
+}
+
 export function PageHeader({
   title,
   description,

@@ -8,7 +8,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { assertSameOrigin, HttpError, ok, requireApiUser, tooManyRequests, withApi } from "@/lib/server/api";
 import { getOwnedWebsite } from "@/lib/server/websites";
 
-/** "Run audit now". Limited per plan. */
+/** "Run audit now". Limited per plan, or by credits for an agency's client website. */
 export const POST = withApi(async (req: Request, ctx: RouteContext<"/api/websites/[id]/audit">) => {
   assertSameOrigin(req);
   const user = await requireApiUser();
@@ -26,13 +26,15 @@ export const POST = withApi(async (req: Request, ctx: RouteContext<"/api/website
     .limit(1);
   if (open) throw new HttpError(409, "AUDIT_IN_PROGRESS", "An audit is already running for this website.");
 
-  const plan = PLANS[site.plan];
-  const limit = await rateLimit(`manual-audit:${site.id}`, plan.manualAuditsPerDay, plan.manualAuditWindowHours * 60 * 60);
-  if (!limit.ok) {
-    throw tooManyRequests(
-      limit.retryAfterSeconds,
-      `Your ${plan.name} plan includes ${manualAuditLabel(plan)}. Automatic audits keep running on schedule.`,
-    );
+  if (!site.agencyId) {
+    const plan = PLANS[site.plan];
+    const limit = await rateLimit(`manual-audit:${site.id}`, plan.manualAuditsPerDay, plan.manualAuditWindowHours * 60 * 60);
+    if (!limit.ok) {
+      throw tooManyRequests(
+        limit.retryAfterSeconds,
+        `Your ${plan.name} plan includes ${manualAuditLabel(plan)}. Automatic audits keep running on schedule.`,
+      );
+    }
   }
 
   const auditId = await enqueueAudit(db, site.id, "manual");

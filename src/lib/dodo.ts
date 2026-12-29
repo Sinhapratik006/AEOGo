@@ -1,7 +1,8 @@
 import DodoPayments from "dodopayments";
-import { AUTOMATION_STATUSES, BILLING_INTERVALS, PLAN_IDS, type BillingInterval, type PlanId, type WebsiteStatus } from "./constants";
+import { CREDIT_PACKS, type CreditPackId } from "./agency-plans";
+import { AGENCY_TIER_IDS, AUTOMATION_STATUSES, BILLING_INTERVALS, PLAN_IDS, type AgencyTierId, type BillingInterval, type PlanId, type WebsiteStatus } from "./constants";
 import { ConfigError } from "./env";
-import { hasYearly, PLANS } from "./plans";
+import { hasYearly, isPlanForSale, PLANS } from "./plans";
 
 let client: DodoPayments | null = null;
 
@@ -59,6 +60,29 @@ export function planForProductId(productId: string | null | undefined): PlanId |
   return productInfo(productId)?.plan ?? null;
 }
 
+/** Dodo product id of an agency plan, from DODO_PRODUCT_ID_AGENCY_STARTER / _GROWTH / _SCALE. */
+export function productIdForTier(tier: AgencyTierId): string | null {
+  return process.env[`DODO_PRODUCT_ID_${tier.toUpperCase()}`]?.trim() || null;
+}
+
+/** Whether agencies can subscribe: every tier has its product. */
+export function agencyPlansOnSale(): boolean {
+  return AGENCY_TIER_IDS.every((tier) => productIdForTier(tier));
+}
+
+export function tierForProductId(productId: string | null | undefined): AgencyTierId | null {
+  return (productId && AGENCY_TIER_IDS.find((tier) => productIdForTier(tier) === productId)) || null;
+}
+
+/** Dodo product id of a one-time credit top-up, from DODO_PRODUCT_ID_CREDITS_25 / _100. */
+export function productIdForPack(pack: CreditPackId): string | null {
+  return process.env[`DODO_PRODUCT_ID_${pack.toUpperCase()}`]?.trim() || null;
+}
+
+export function isCreditPackId(value: unknown): value is CreditPackId {
+  return typeof value === "string" && Object.hasOwn(CREDIT_PACKS, value);
+}
+
 const ENDED = ["cancelled", "expired", "failed"];
 
 /**
@@ -86,7 +110,7 @@ export function missingBillingConfig(): string[] {
   if (!process.env.DODO_PAYMENTS_WEBHOOK_KEY) missing.push("DODO_PAYMENTS_WEBHOOK_KEY");
   for (const plan of PLAN_IDS) {
     // Optional: without a product, Free needs no checkout.
-    if (plan === "free") continue;
+    if (plan === "free" || !isPlanForSale(plan)) continue;
     for (const interval of BILLING_INTERVALS) {
       if (interval === "yearly" && !hasYearly(PLANS[plan])) continue;
       if (!productIdForPlan(plan, interval)) missing.push(productEnvName(plan, interval));

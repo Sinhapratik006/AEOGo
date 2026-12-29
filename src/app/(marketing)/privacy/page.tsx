@@ -22,6 +22,10 @@ export default function PrivacyPage() {
           handled entirely by Dodo Payments and never reach our servers.
         </li>
         <li>
+          <strong>Agency data:</strong> if you have an agency plan, your agency&apos;s name, your clients&apos; names and websites, and the
+          logo, color and domain you choose for reports.
+        </li>
+        <li>
           <strong>Technical data:</strong> IP address and browser user agent for sign-in sessions and abuse prevention.
         </li>
         <li>
@@ -36,25 +40,34 @@ export default function PrivacyPage() {
       </p>
       <p>
         <strong>Google Search Console (optional).</strong> If you connect Search Console, we ask for read-only access
-        (the <code>webmasters.readonly</code> scope) and the connected Google account&apos;s email address. We use this access only
-        to show you, inside your CrawlSite.si dashboard, the search performance of the websites you choose: clicks,
-        impressions, click-through rate, positions, search queries and pages. We use that data to point out pages and
-        queries to improve, and, when you ask, to have AI write suggested titles, descriptions and answers for those pages.
+        (the <code>webmasters.readonly</code> scope) and the connected Google account&apos;s email address. We use this access
+        to show you the search performance of the websites you choose: clicks, impressions, click-through rate, positions,
+        search queries and pages. We use that data to point out pages and queries to improve, to choose keywords during an
+        audit, and to have AI write suggested titles, descriptions and answers for those pages.
       </p>
       <ul>
         <li>
           <strong>What we store:</strong> an encrypted OAuth refresh token, the connected Google account&apos;s email address
-          and the Search Console property you chose for each website. Search Console performance data is read from Google
-          each time you open SEO analytics and is not stored in our database.
+          and the Search Console property you chose for each website. SEO analytics reads its data from Google each time you
+          open it and doesn&apos;t store it. Audits save the keywords they choose for a website, with their clicks, impressions and
+          average position, so you can see how positions change over time.
         </li>
         <li>
-          <strong>Sharing:</strong> when you ask for an AI suggestion, the relevant search queries and page content are sent
-          to our AI provider (Anthropic or OpenAI) only to generate that suggestion. We do not sell Google user data, use
+          <strong>Sharing with AI providers:</strong> when an audit chooses keywords, or you ask for an AI suggestion, the relevant
+          search queries and page content are sent to our AI provider (Anthropic or OpenAI) only to produce that result.
+        </li>
+        <li>
+          <strong>Client reports (agency plans):</strong> if you create a report link for a client, the report shows that
+          website&apos;s keywords with their average positions and impressions to anyone who has the link. Nothing is shared this way
+          unless you create the link, and you can turn it off at any time.
+        </li>
+        <li>
+          <strong>What we never do:</strong> we do not sell Google user data, use
           it for advertising, or use it to train AI models, and we do not let others do so.
         </li>
         <li>
           <strong>Removing access:</strong> click Disconnect in SEO analytics. We revoke the access at Google and delete the
-          stored token. You can also remove CrawlSite.si at{" "}
+          stored token. Positions saved in past audits stay until you delete the website or ask us to remove them. You can also remove CrawlSite.si at{" "}
           <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener">
             myaccount.google.com/permissions
           </a>
@@ -92,6 +105,13 @@ export default function PrivacyPage() {
           in your GitHub settings under Applications. Deleting your account deletes the stored connection.
         </li>
       </ul>
+      <h2>Agencies and client reports</h2>
+      <p>
+        Agencies use CrawlSite.si to audit their clients&apos; websites and share the results. If an agency sent you a report, you
+        don&apos;t need an account to read it. We record when a report was last opened, and the agency can see that. We
+        don&apos;t record who opened it, and we leave reports out of our website statistics. Our hosting provider processes your IP
+        address to deliver the page. For questions about a report, contact the agency that sent it.
+      </p>
       <h2>How we use it</h2>
       <p>
         To provide the service (audits, reports and suggested fixes), to process payments, to send service emails such
@@ -99,7 +119,8 @@ export default function PrivacyPage() {
       </p>
       <h2>Service providers</h2>
       <p>
-        We use Dodo Payments for payments, an email delivery provider for transactional email, and Anthropic or
+        We use Vercel to host the website, a database hosting provider, Dodo Payments for payments, an email delivery provider
+        for transactional email, and Anthropic or
         OpenAI to generate AI-written suggestions from your page content and, if you connect it, your Search Console data. Each processes data only to provide its service
         to us.
       </p>

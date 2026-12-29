@@ -5,8 +5,9 @@ import { Suspense } from "react";
 import { ManageBillingButton } from "@/components/dashboard/website-actions";
 import { Badge, ButtonLink, Card, EmptyState, Notice, PageHeader, Skeleton } from "@/components/ui";
 import { getDb } from "@/db";
-import { subscriptions, websites } from "@/db/schema";
-import { productInfo } from "@/lib/dodo";
+import { agencies, subscriptions, websites } from "@/db/schema";
+import { AGENCY_TIERS } from "@/lib/agency-plans";
+import { productInfo, tierForProductId } from "@/lib/dodo";
 import { formatDate, formatMoney } from "@/lib/format";
 import { PLANS } from "@/lib/plans";
 import { requireUser } from "@/lib/server/auth";
@@ -29,7 +30,7 @@ export default function BillingPage() {
     <>
       <PageHeader
         title="Billing"
-        description="Starter covers one website per subscription, Growth covers 2, Pro and Agency cover 3. Starter, Growth and Pro can be paid monthly or yearly; Agency is monthly. Payments, invoices and payment methods are managed by Dodo Payments."
+        description="Starter covers one website per subscription, Growth covers 2, Pro covers 3. All can be paid monthly or yearly. Payments, invoices and payment methods are managed by Dodo Payments."
       />
       <Suspense fallback={<Skeleton className="h-64" />}>
         <BillingView />
@@ -52,9 +53,11 @@ async function BillingView() {
       isDuplicate: subscriptions.isDuplicate,
       websiteId: websites.id,
       domain: websites.domain,
+      agencyName: agencies.name,
     })
     .from(subscriptions)
     .leftJoin(websites, eq(websites.id, subscriptions.websiteId))
+    .leftJoin(agencies, eq(agencies.id, subscriptions.agencyId))
     .where(eq(subscriptions.userId, user.id))
     .orderBy(desc(subscriptions.createdAt));
 
@@ -105,6 +108,7 @@ async function BillingView() {
               {rows.map((row) => {
                 const product = productInfo(row.productId);
                 const plan = product?.plan;
+                const tier = tierForProductId(row.productId);
                 const status = SUBSCRIPTION_STATUS[row.status] ?? { label: row.status, tone: "gray" as const };
                 return (
                   <tr key={row.id}>
@@ -112,6 +116,10 @@ async function BillingView() {
                       {row.websiteId ? (
                         <Link href={`/dashboard/websites/${row.websiteId}`} className="font-medium text-aurora-600 hover:underline">
                           {row.domain}
+                        </Link>
+                      ) : row.agencyName ? (
+                        <Link href="/dashboard/agency" className="font-medium text-aurora-600 hover:underline">
+                          {row.agencyName}
                         </Link>
                       ) : (
                         <span className="text-ink-500">-</span>
@@ -123,7 +131,7 @@ async function BillingView() {
                       )}
                     </td>
                     <td className="px-4 py-3 text-ink-700">
-                      {plan ? PLANS[plan].name : "-"}
+                      {plan ? PLANS[plan].name : tier ? AGENCY_TIERS[tier].name : "-"}
                       {product?.interval === "yearly" && <span className="ml-1.5 text-xs text-ink-500">yearly</span>}
                     </td>
                     <td className="px-4 py-3">

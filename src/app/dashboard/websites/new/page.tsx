@@ -4,7 +4,7 @@ import { AddWebsiteForm } from "@/components/dashboard/add-website-form";
 import { Notice, PageHeader, Skeleton } from "@/components/ui";
 import { getDb } from "@/db";
 import { missingBillingConfig } from "@/lib/dodo";
-import { isPlanId } from "@/lib/plans";
+import { isPlanForSale, isPlanId } from "@/lib/plans";
 import { requireUser } from "@/lib/server/auth";
 import { findUnstartedFreeWebsite } from "@/lib/server/free-trial";
 
@@ -27,7 +27,7 @@ export default function NewWebsitePage({ searchParams }: PageProps<"/dashboard/w
 async function NewWebsite({ searchParams }: Pick<PageProps<"/dashboard/websites/new">, "searchParams">) {
   const user = await requireUser();
   const params = await searchParams;
-  const plan = isPlanId(params.plan) ? params.plan : "growth";
+  const plan = isPlanId(params.plan) && isPlanForSale(params.plan) ? params.plan : "growth";
   const url = typeof params.url === "string" ? params.url.slice(0, 2048) : "";
   // A Free checkout that was never completed can be started again.
   const freeTrialUsed = user.freeTrialUsed && !(await findUnstartedFreeWebsite(getDb(), user.id));

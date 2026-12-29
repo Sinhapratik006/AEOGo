@@ -17,6 +17,7 @@ import { getDb } from "@/db";
 import { audits, pages, websites } from "@/db/schema";
 import { aiEnabled } from "@/lib/aeo/ai-provider";
 import { pickProperty } from "@/lib/aeo/search-questions";
+import { CREDIT_COSTS } from "@/lib/agency-plans";
 import { canUseSeoAnalytics } from "@/lib/plans";
 import { requireUser } from "@/lib/server/auth";
 import {
@@ -167,6 +168,9 @@ async function SeoAnalytics({ searchParams }: Pick<PageProps<"/dashboard/seo-ana
                 <OverviewTiles totals={perf.totals} previous={perf.previous} />
                 <ClicksChart daily={perf.daily} />
                 {canAskAi && <ExportFixesBar domain={site.domain} />}
+                {canAskAi && site.agencyId && (
+                  <p className="text-sm text-ink-600">Each AI page fix costs {CREDIT_COSTS.page_fix} credit.</p>
+                )}
                 <PageFixes websiteId={site.id} pages={perf.pages} crawledUrls={crawled.map((c) => c.url)} canAskAi={canAskAi} />
                 <div className="grid gap-6 lg:grid-cols-2">
                   <TopTable title="Top searches" label="Search" rows={perf.queries.map((q) => ({ ...q, key: q.query }))} />

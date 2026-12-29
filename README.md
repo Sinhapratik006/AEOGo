@@ -52,7 +52,13 @@ when you're ready to take real payments.
    | Starter | $9 → `DODO_PRODUCT_ID_STARTER` | $90 → `DODO_PRODUCT_ID_STARTER_YEARLY` |
    | Growth | $29 → `DODO_PRODUCT_ID_GROWTH` | $290 → `DODO_PRODUCT_ID_GROWTH_YEARLY` |
    | Pro | $79 → `DODO_PRODUCT_ID_PRO` | $790 → `DODO_PRODUCT_ID_PRO_YEARLY` |
-   | Agency | $800 → `DODO_PRODUCT_ID_AGENCY` | none: Agency is billed monthly only |
+   | Agency (retired) | $800 → `DODO_PRODUCT_ID_AGENCY`. Only needed while someone is still subscribed to it | none |
+
+   Agency plans with credits (`/dashboard/agency`) are sold once their products are set. Subscriptions, monthly:
+   $49 → `DODO_PRODUCT_ID_AGENCY_STARTER`, $197 → `DODO_PRODUCT_ID_AGENCY_GROWTH`, $497 →
+   `DODO_PRODUCT_ID_AGENCY_SCALE`. One-time: $39 → `DODO_PRODUCT_ID_CREDITS_25`, $139 →
+   `DODO_PRODUCT_ID_CREDITS_100`. The webhook must also send `refund.succeeded` and `dispute.lost`. Changing
+   or cancelling a plan needs an API key with `subscriptions:write`.
 
    Set the **subscription period longer than the billing frequency** (e.g. 10 years). If
    they're equal, Dodo ends the subscription after a single charge. Copy each product id
@@ -96,6 +102,20 @@ Google sign-in is optional and only works when `GOOGLE_CLIENT_ID` and
 
 Users can sign up/sign in with Google from the login and create-account pages, and
 connect or disconnect their Google account from **Settings**.
+
+## Set up report domains (optional)
+
+Agency Scale customers can show client reports on their own subdomain (e.g. `reports.agency.com`). This
+needs the site to run on Vercel. Until it's set up, the feature is hidden and the pricing page says "coming soon".
+
+1. In Vercel, open **Account Settings → Tokens** and create a token for the team that owns the project.
+2. In the project's production environment variables, set `VERCEL_API_TOKEN` to it, and `VERCEL_TEAM_ID` if the
+   project belongs to a team. Vercel sets `VERCEL_PROJECT_ID` itself while system environment variables are
+   exposed; elsewhere, copy it from the project's settings.
+3. If the site moves away from `crawlsite.si`, change the hostname in `src/proxy.ts` too.
+
+An agency adds a CNAME and a TXT record. The TXT record proves it controls the domain; only then is the domain
+added to the Vercel project. The domain serves `/r/...` and nothing else.
 
 ## How the billing integration works
 

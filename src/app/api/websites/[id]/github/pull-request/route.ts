@@ -25,7 +25,8 @@ export const POST = withApi(async (req: Request, ctx: RouteContext<"/api/website
 
   const { perMonth } = githubLimits(site.plan, user.isAdmin);
   const usage = await pullRequestUsage(site.id);
-  if (usage.used >= perMonth) {
+  // Credits, not a monthly allowance, limit an agency's client websites.
+  if (!site.agencyId && usage.used >= perMonth) {
     throw new HttpError(
       429,
       "PULL_REQUEST_LIMIT",

@@ -8,6 +8,7 @@ import { AuroraBackdrop, ButtonLink, CheckIcon } from "../ui";
 import { AiSearchGuide, KeyTakeaways } from "./ai-search-guide";
 import { Faq } from "./faq";
 import { OptimizedForMarquee } from "./optimized-for-marquee";
+import { AgencyPricing } from "./agency-pricing";
 import { PricingCards } from "./pricing-cards";
 
 type PillarId = "aeo" | "seo" | "geo";
@@ -406,6 +407,7 @@ export function HomeContent({ updated, updatedLabel }: { updated: string; update
             Every plan includes the full AEO, SEO and GEO audit, fixes and automatic monitoring. Pick how often and how deep.
           </p>
           <PricingCards />
+          <AgencyPricing />
         </div>
       </section>
 

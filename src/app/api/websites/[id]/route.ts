@@ -5,6 +5,7 @@ import { cancelFreeSubscription, isSharedSeat } from "@/lib/billing";
 import { LIVE_SUBSCRIPTION_STATUSES } from "@/lib/constants";
 import { isFreeWebsite } from "@/lib/dodo";
 import { assertSameOrigin, HttpError, ok, readJsonBody, requireApiUser, withApi } from "@/lib/server/api";
+import { removeClient } from "@/lib/server/agency-clients";
 import { releaseUnstartedFreeTrial } from "@/lib/server/free-trial";
 import { getOwnedWebsite, websiteStatusPayload } from "@/lib/server/websites";
 
@@ -32,6 +33,10 @@ export const DELETE = withApi(async (req: Request, ctx: RouteContext<"/api/websi
   const user = await requireApiUser();
   const { id } = await ctx.params;
   const site = await getOwnedWebsite(user.id, id);
+  if (site.agencyId) {
+    await removeClient(site);
+    return ok();
+  }
   // Nothing is paid for a free site, so it can be removed even though its
   // status is "active". So can a site filling an extra slot of another
   // site's subscription (removing it frees the slot). Other paid sites must be cancelled first.

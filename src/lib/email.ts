@@ -157,6 +157,25 @@ export function auditReadyEmail(
   };
 }
 
+/** An agency's scheduled client audits are waiting because its credits are used up. */
+export function creditsUsedUpEmail(to: string, name: string): EmailMessage {
+  const url = `${appUrl()}/dashboard/agency`;
+  return {
+    to,
+    subject: "You're out of CrawlSite.si credits",
+    text: `Hi ${name},\n\nYour agency has used all its credits, so scheduled client audits are waiting. They'll start again when you top up or your monthly credits renew. Existing reports stay available.\n\n${url}`,
+    html: layout(
+      "You're out of credits",
+      [
+        `Hi ${escapeHtml(name)},`,
+        "Your agency has used all its credits, so scheduled client audits are waiting.",
+        "They'll start again when you top up or your monthly credits renew. Existing reports stay available.",
+      ],
+      { label: "View credits", url },
+    ),
+  };
+}
+
 const MAX_REPORT_ITEMS = 5;
 
 /** What changed since the last report. Losses and new problems are included: customers have to be able to trust it. */
