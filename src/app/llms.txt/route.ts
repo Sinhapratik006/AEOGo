@@ -1,5 +1,5 @@
 import { AGENCY_TIERS, CREDIT_COSTS } from "@/lib/agency-plans";
-import { AGENCY_TIER_IDS } from "@/lib/constants";
+import { AGENCY_TIER_IDS, CONTACT_EMAIL } from "@/lib/constants";
 import { agencyPlansOnSale } from "@/lib/dodo";
 import { appUrl } from "@/lib/env";
 import { auditIntervalLabel, PLAN_LIST, websitesLabel } from "@/lib/plans";
@@ -47,7 +47,7 @@ ${agencyPlans}
 - [Guides](${base}/guides): Plain-English AEO, SEO and GEO guides with sources for every claim.
 - [AEO vs SEO vs GEO](${base}/guides/aeo-vs-seo-vs-geo): What each discipline covers, how they compare, and which to do first.
 - [About](${base}/about): What CrawlSite.si does and how it works.
-- [Contact](${base}/contact): Questions about audits, plans, billing or the crawler.
+- [Contact](${base}/contact): Questions about audits, plans, billing or the crawler. Email: ${CONTACT_EMAIL}
 - [About CrawlSiteBot](${base}/bot): How the CrawlSite.si crawler identifies itself and behaves.
 - [Terms of Service](${base}/terms)
 - [Privacy Policy](${base}/privacy)

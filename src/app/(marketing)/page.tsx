@@ -1,7 +1,7 @@
 import { faqJsonLd } from "@/components/marketing/faq";
 import { HomeContent } from "@/components/marketing/home-content";
 import { JsonLd } from "@/components/ui";
-import { SOCIAL_PROFILES } from "@/lib/constants";
+import { CONTACT_EMAIL, SOCIAL_PROFILES } from "@/lib/constants";
 import { appUrl } from "@/lib/env";
 import { formatDate } from "@/lib/format";
 import { pageMetadata } from "@/lib/page-metadata";
@@ -26,7 +26,7 @@ export default function HomePage() {
               logo: { "@type": "ImageObject", url: `${base}/icon-512.png`, width: 512, height: 512 },
               ...(SOCIAL_PROFILES.length > 0 && { sameAs: SOCIAL_PROFILES }),
               areaServed: "Worldwide",
-              contactPoint: { "@type": "ContactPoint", contactType: "customer support", url: `${base}/contact`, availableLanguage: "English" },
+              contactPoint: { "@type": "ContactPoint", contactType: "customer support", email: CONTACT_EMAIL, url: `${base}/contact`, availableLanguage: "English" },
             },
             {
               "@type": "WebSite",

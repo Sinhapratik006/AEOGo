@@ -1,6 +1,9 @@
 // Shared, dependency-free constants. Safe to import from the DB schema, the
 // proxy, client components and the worker.
 
+/** Shown publicly on the site. Contact form messages go here too, unless the CONTACT_EMAIL setting names another inbox. */
+export const CONTACT_EMAIL = "binaryfounders@gmail.com";
+
 export const PLAN_IDS = ["free", "starter", "growth", "pro", "agency"] as const;
 export type PlanId = (typeof PLAN_IDS)[number];
 

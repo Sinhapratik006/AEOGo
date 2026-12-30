@@ -1,7 +1,4 @@
-import { eq } from "drizzle-orm";
-import { getDb } from "@/db";
-import { users } from "@/db/schema";
-import { CONTACT_MESSAGE_MAX } from "@/lib/constants";
+import { CONTACT_EMAIL, CONTACT_MESSAGE_MAX } from "@/lib/constants";
 import { contactEmail, sendEmail } from "@/lib/email";
 import { rateLimit } from "@/lib/rate-limit";
 import {
@@ -15,14 +12,6 @@ import {
   tooManyRequests,
   withApi,
 } from "@/lib/server/api";
-
-/** CONTACT_EMAIL if set, otherwise every admin account. */
-async function contactRecipients(): Promise<string[]> {
-  const configured = process.env.CONTACT_EMAIL?.trim();
-  if (configured) return [configured];
-  const admins = await getDb().select({ email: users.email }).from(users).where(eq(users.isAdmin, true));
-  return admins.map((a) => a.email);
-}
 
 /** Public contact form. Unlike other emails, a failure is reported so messages never disappear silently. */
 export const POST = withApi(async (req: Request) => {
@@ -41,16 +30,15 @@ export const POST = withApi(async (req: Request) => {
   if (!global.ok) throw tooManyRequests(global.retryAfterSeconds);
 
   const canSend = Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
-  const recipients = await contactRecipients();
-  if (recipients.length === 0 || (!canSend && process.env.NODE_ENV === "production")) {
-    console.error("[contact] not configured: set RESEND_API_KEY, EMAIL_FROM and CONTACT_EMAIL (or create an admin user)");
+  if (!canSend && process.env.NODE_ENV === "production") {
+    console.error("[contact] not configured: set RESEND_API_KEY and EMAIL_FROM");
     throw new HttpError(503, "NOT_CONFIGURED", "We can't receive messages right now. Please try again later.");
   }
 
-  // One email per recipient, so admins don't see each other's addresses.
-  const results = await Promise.allSettled(recipients.map((to) => sendEmail(contactEmail(to, name, email, message))));
-  for (const r of results) if (r.status === "rejected") console.error("[contact] failed to send", r.reason);
-  if (results.every((r) => r.status === "rejected")) {
+  try {
+    await sendEmail(contactEmail(process.env.CONTACT_EMAIL?.trim() || CONTACT_EMAIL, name, email, message));
+  } catch (err) {
+    console.error("[contact] failed to send", err);
     throw new HttpError(502, "EMAIL_FAILED", "We couldn't send your message. Please try again in a moment.");
   }
   return ok();
