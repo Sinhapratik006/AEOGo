@@ -104,6 +104,30 @@ export default function SchemaMarkupPage() {
         schema results.
       </p>
 
+      <h2>What does a schema markup checker look for?</h2>
+      <p>
+        A schema markup checker tests whether your homepage has valid structured data, usually a JSON-LD script, and whether that
+        markup names your brand. Our free checker needs no signup, and it also looks at your robots.txt, sitemap, llms.txt and AI
+        crawler access.
+      </p>
+      <p>
+        If something is missing, start with Organization markup. The organization schema JSON-LD example on this page shows the
+        basics: name, url, logo and a sameAs list of your official profiles. Paste it into your homepage and replace the values with
+        your own.
+      </p>
+      <ul>
+        <li>Structured data present: the page has at least one JSON-LD block.</li>
+        <li>
+          Valid structured data: every block is valid JSON and has an @context, because engines skip a block that doesn&apos;t
+          parse.
+        </li>
+        <li>Brand defined: the homepage has Organization, Person or LocalBusiness markup that names you.</li>
+        <li>Brand linked: that markup includes a sameAs list of your official profiles.</li>
+        <li>
+          Server rendering: put the script in the HTML your server sends, as many AI crawlers don&apos;t run JavaScript.
+        </li>
+      </ul>
+
       <h2>Why schema markup matters</h2>
       <p>
         <Cite href={SOURCES.structuredData}>Google&apos;s introduction to structured data</Cite> explains that it uses the markup to
