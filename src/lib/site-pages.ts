@@ -30,7 +30,7 @@ export const SITE_PAGES: ReadonlyArray<{
     path: "/ai-visibility-checker",
     title: "Free AI Visibility Checker: SEO, AEO & GEO",
     description:
-      "Check if Google, ChatGPT, Claude and Perplexity can find and cite your website. Free SEO, AEO and GEO scores in under a minute, no signup.",
+      "Use this AI visibility checker to check if ChatGPT can crawl my website, plus Claude, Perplexity and Google. Get SEO, AEO and GEO scores free. Try it now.",
     priority: 0.9,
     changeFrequency: "monthly",
     updated: "2026-12-22",
@@ -39,7 +39,7 @@ export const SITE_PAGES: ReadonlyArray<{
     path: "/aeo-checker",
     title: "Free AEO Checker: Answer Engine Optimization",
     description:
-      "Free AEO checker: test whether GPTBot, ClaudeBot and PerplexityBot can read your site, and get an answer engine optimization score with fixes.",
+      "Use this free AEO checker to test if ChatGPT, Claude and Perplexity can read your site. Get an answer engine optimization score and fixes. No signup needed.",
     priority: 0.9,
     changeFrequency: "monthly",
     updated: "2026-12-21",
@@ -48,7 +48,7 @@ export const SITE_PAGES: ReadonlyArray<{
     path: "/seo-audit",
     title: "Free SEO Audit Tool: Check Your Website",
     description:
-      "Free SEO audit of your homepage: indexing, robots.txt, sitemap, canonical, titles, meta descriptions, headings, HTTPS and more, with how to fix each.",
+      "Run a website SEO audit free for your homepage. Get a score, plain-English explanations and a fix for each crawling, indexing and on-page problem. No signup.",
     priority: 0.9,
     changeFrequency: "monthly",
     updated: "2026-12-21",
@@ -75,7 +75,7 @@ export const SITE_PAGES: ReadonlyArray<{
     path: "/llms-txt-generator",
     title: "Free llms.txt Generator for Any Website",
     description:
-      "Generate an llms.txt file from your website's own pages in under a minute. Free, no signup. Copy or download it, then upload it to your site.",
+      "Use this free llms.txt generator to draft your file from your own page titles and descriptions. Learn how to create an llms.txt file, no signup needed.",
     priority: 0.8,
     changeFrequency: "monthly",
     updated: "2026-12-21",
@@ -84,7 +84,7 @@ export const SITE_PAGES: ReadonlyArray<{
     path: "/schema-markup",
     title: "Schema Markup Checker and JSON-LD Guide for SEO",
     description:
-      "Check your website's schema markup for free, then learn which JSON-LD types to add, with copy-ready Organization and Article examples.",
+      "Use our free schema markup checker to test your homepage's structured data, then copy an Organization schema JSON-LD example and add what's missing.",
     priority: 0.8,
     changeFrequency: "monthly",
     updated: "2026-12-22",

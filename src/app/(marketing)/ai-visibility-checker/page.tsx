@@ -98,6 +98,21 @@ export default function AiVisibilityCheckerPage() {
         <Cite href={SOURCES.perplexity}>Perplexity</Cite> all document the crawler names they use and say they follow robots.txt.
       </p>
 
+      <h2>How to check if ChatGPT can crawl your website</h2>
+      <p>
+        To check if ChatGPT can crawl your website, run your address through an AI visibility checker. It requests your homepage, robots.txt, sitemap, llms.txt and AI crawler access, then gives separate SEO, AEO and GEO scores and a list of what to fix.
+      </p>
+      <p>
+        The checker sends a real request using each crawler&apos;s user agent, so it shows what the bot actually sees. That matters because robots.txt can allow a crawler while a CDN or firewall still blocks it.
+      </p>
+      <ul>
+        <li>OpenAI uses GPTBot for training and OAI-SearchBot for ChatGPT search, so blocking the second removes you from ChatGPT search results.</li>
+        <li>A CDN or firewall setting can block AI bots even when robots.txt allows them.</li>
+        <li>Many AI crawlers read only the HTML your server sends, so text loaded by JavaScript may look like an empty page.</li>
+        <li>A leftover noindex tag or a canonical pointing to another domain can keep the page out of search indexes.</li>
+        <li>Organization structured data and an llms.txt file help AI engines tell which company your brand is.</li>
+      </ul>
+
       <h2>How to improve your AI visibility</h2>
       <ol>
         <li>

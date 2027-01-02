@@ -54,6 +54,17 @@ export default function SeoAuditPage() {
       <p>These are the SEO checks the free tool runs on your homepage and site-wide files:</p>
       <CheckList pillar="seo" />
 
+      <h2>What a free SEO audit tool tells you about your homepage</h2>
+      <p>A free SEO audit tool checks your homepage for the technical and on-page problems that stop Google from crawling, indexing and ranking it. CrawlSite.si gives you a score, explains each problem in plain English and shows how to fix it, without signup.</p>
+      <p>The website SEO audit free check reads your homepage, robots.txt, sitemap, llms.txt and AI crawler access. It does not check keyword rankings or backlinks, so it focuses on what you control on your own site.</p>
+      <ul>
+        <li>It checks crawling and indexing: robots.txt, XML sitemap, noindex and canonical URLs.</li>
+        <li>It reviews your title, meta description and headings for presence and length.</li>
+        <li>It tests technical basics such as HTTPS, redirects, mobile viewport, image alt text and page size.</li>
+        <li>Each score starts at 100, and failed checks take points off by severity.</li>
+        <li>Results usually take 10 to 30 seconds.</li>
+      </ul>
+
       <h2>The SEO problems that matter most</h2>
       <p>Not every warning is equal. Fix these first, because each one can keep a page out of search results entirely:</p>
       <ol>

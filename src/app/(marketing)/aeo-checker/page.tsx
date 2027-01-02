@@ -58,6 +58,27 @@ export default function AeoCheckerPage() {
         sources.
       </p>
 
+      <h2>What does an AEO checker actually check?</h2>
+      <p>
+        An AEO checker tests whether AI answer engines can reach your website and pull a direct answer from it. A free AEO checker
+        like this one reads your homepage, robots.txt, sitemap, llms.txt and AI crawler access, then explains how to fix each
+        problem it finds.
+      </p>
+      <p>
+        An answer engine optimization checker matters because AI assistants reply with a summary and often name their sources. If a
+        crawler is blocked or your page has no clear answer, your site is unlikely to be one of those sources.
+      </p>
+      <ul>
+        <li>
+          AI crawler access: checks that bots such as OAI-SearchBot, GPTBot, ClaudeBot and PerplexityBot are not blocked by
+          robots.txt or your firewall/CDN.
+        </li>
+        <li>Content visibility: checks that your main text shows without JavaScript.</li>
+        <li>llms.txt: checks whether you have published one.</li>
+        <li>Answer-ready content: looks for answers up front, question-style headings and enough content per page.</li>
+        <li>Structured data: checks that structured data is present and valid.</li>
+      </ul>
+
       <h2>What the AEO checker tests</h2>
       <p>These are the AEO checks the free tool runs on your homepage and site-wide files:</p>
       <CheckList pillar="aeo" />

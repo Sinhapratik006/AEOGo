@@ -86,6 +86,25 @@ export default function LlmsTxtGeneratorPage() {
         vague, the <Link href="/seo-audit">free SEO audit</Link> shows what to fix.
       </p>
 
+      <h2>How to create an llms.txt file with the generator</h2>
+      <p>
+        To create an llms.txt file, enter your website address in the llms.txt generator, review the draft it builds, then copy or
+        download it and upload it to the root of your domain. It is free and needs no signup.
+      </p>
+      <p>
+        The draft comes from your own pages. The generator reads up to 20 public pages from your sitemap and links, and uses each
+        page&apos;s title and meta description as its link text.
+      </p>
+      <ul>
+        <li>Enter your website address and the generator finds your pages through your sitemap and links.</li>
+        <li>It skips pages marked noindex and pages that return errors.</li>
+        <li>
+          The summary comes from your homepage description, and the site name from <code>og:site_name</code> or your homepage title.
+        </li>
+        <li>Upload the file so it loads at yoursite.com/llms.txt as plain text, usually next to robots.txt.</li>
+        <li>Vague or missing titles and descriptions give a weaker draft, so fix those first.</li>
+      </ul>
+
       <h2>Is llms.txt worth it?</h2>
       <p>
         Being readable by AI tools matters more each year. When Google showed an AI summary,{" "}
