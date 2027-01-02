@@ -81,7 +81,7 @@ async function SettingsView() {
     <div className="space-y-6">
       <PaymentNotice agency={agency} />
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card className="space-y-4 p-6">
+        <Card className="space-y-4 p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="font-semibold text-ink-900">{agency.name}</h2>
@@ -103,7 +103,7 @@ async function SettingsView() {
           </div>
           <AgencyPlanActions tier={agency.tier} pendingTier={agency.pendingTier} canChange={agency.status === "active"} cancelling={cancelling} />
         </Card>
-        <Card className="space-y-4 p-6">
+        <Card className="space-y-4 p-5">
           <div>
             <h2 className="font-semibold text-ink-900">{balance} credit{balance === 1 ? "" : "s"} left</h2>
             <p className="mt-1 text-sm text-ink-600">

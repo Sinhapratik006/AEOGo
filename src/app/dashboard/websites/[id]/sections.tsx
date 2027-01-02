@@ -1,8 +1,12 @@
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { Icon } from "@/components/dashboard/icons";
+import { DataTable, ScoreBar, SeverityLabel } from "@/components/dashboard/kit";
+import { ScrollToHash } from "@/components/dashboard/scroll-to-hash";
+import { Sparkline } from "@/components/dashboard/trend-chart";
 import { CopyButton, DraftActions } from "@/components/dashboard/draft-actions";
 import { CheckoutButton, ManageBillingButton, ResumePlanButton, UpgradeChoices } from "@/components/dashboard/website-actions";
 import Link from "next/link";
-import { Badge, ButtonLink, Card, CheckIcon, cn, EmptyState, Notice, ScoreRing, scoreColor, SeverityBadge } from "@/components/ui";
+import { Badge, ButtonLink, Card, CheckIcon, cn, EmptyState, Notice, ScoreChange, ScoreRing, StatusText } from "@/components/ui";
 import { getDb } from "@/db";
 import { drafts, issues, pages, type Audit, type Draft, type Website } from "@/db/schema";
 import { aiEnabled } from "@/lib/aeo/ai-drafts";
@@ -18,6 +22,8 @@ import {
   SEO_CODES,
   SEVERITY_RANK,
 } from "@/lib/aeo/issues";
+import { trendOf, type TrendAudit, type TrendMetric } from "@/lib/aeo/trend";
+import { loadTrends } from "@/lib/server/trends";
 import { sameScoring } from "@/lib/aeo/scoring";
 import { aeoScore, geoScore, seoScore, type SeoIssueRow } from "@/lib/aeo/seo";
 import { sameQuestions } from "@/lib/aeo/progress";
@@ -27,7 +33,7 @@ import type { ReactNode } from "react";
 import type { DraftField, Severity } from "@/lib/constants";
 import { isFreeWebsite } from "@/lib/dodo";
 import { formatDate, formatDateTime, formatDuration } from "@/lib/format";
-import { reviewerName, ScoreBreakdown } from "./score-breakdown";
+import { ScoreBreakdown } from "./score-breakdown";
 import { CompetitorStandings } from "./tracking-tab";
 
 export function StatusBanner({ site, checkoutCancelled }: { site: Website; checkoutCancelled: boolean }) {
@@ -147,7 +153,7 @@ function ContentFieldRow({ draft, auditFinishedAt }: { draft: Draft; auditFinish
   return (
     <div className="space-y-2 border-t border-ink-100 pt-4 first:border-t-0 first:pt-0">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-semibold tracking-wide text-ink-500 uppercase">{PAGE_FIELD_LABEL[draft.field]}</span>
+        <span className="text-sm font-semibold text-ink-900">{PAGE_FIELD_LABEL[draft.field]}</span>
         {draft.status === "approved" && <Badge tone="green">Applied</Badge>}
       </div>
       {draft.field === "faq" || draft.field === "keyword_section" ? (
@@ -156,7 +162,7 @@ function ContentFieldRow({ draft, auditFinishedAt }: { draft: Draft; auditFinish
         </pre>
       ) : (
         <p className="text-sm text-ink-900">
-          {draft.proposed} <span className="text-xs text-ink-400">({words} words)</span>
+          {draft.proposed} <span className="text-xs text-ink-500">({words} words)</span>
         </p>
       )}
       <NotLiveYet draft={draft} auditFinishedAt={auditFinishedAt} />
@@ -171,7 +177,7 @@ function FieldRow({ draft, label, auditFinishedAt }: { draft: Draft; label: stri
   return (
     <div className="space-y-2 border-t border-ink-100 pt-4 first:border-t-0 first:pt-0">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-semibold tracking-wide text-ink-500 uppercase">{label}</span>
+        <span className="text-sm font-semibold text-ink-900">{label}</span>
         {draft.status === "approved" && <Badge tone="green">Applied</Badge>}
       </div>
       <p className="text-sm text-ink-500">
@@ -181,7 +187,7 @@ function FieldRow({ draft, label, auditFinishedAt }: { draft: Draft; label: stri
       <p className="text-sm text-ink-900">
         <span className="font-medium">Suggested: </span>
         {draft.proposed}{" "}
-        <span className={cn("text-xs", draft.proposed.length > limit ? "text-amber-600" : "text-ink-400")}>
+        <span className={cn("text-xs", draft.proposed.length > limit ? "text-amber-600" : "text-ink-500")}>
           ({draft.proposed.length} chars)
         </span>
       </p>
@@ -573,6 +579,7 @@ export async function ChecksTab({ kind, audit, websiteId }: { kind: ChecksKind; 
         Fixes are never published automatically. Copy them into your site (or send them to your developer), mark them
         as applied, then run a new audit to see your {name} score update.
       </p>
+      <ScrollToHash />
     </div>
   );
 }
@@ -583,10 +590,10 @@ function IssueCard({ group, fixes, auditFinishedAt }: { group: IssueGroup; fixes
   const siteFix = siteField ? fixes.site.get(siteField) : undefined;
   const pageField = PAGE_FIX_FOR_CODE[group.code];
   return (
-    <div id={`issue-${group.code}`} className="scroll-mt-6">
+    <div id={`issue-${group.code}`} className="scroll-mt-20">
       <Card className="p-5">
       <div className="flex flex-wrap items-center gap-2">
-        <SeverityBadge severity={group.severity} />
+        <SeverityLabel severity={group.severity} />
         <h3 className="font-semibold text-ink-900">{info.title}</h3>
         <span className="text-sm text-ink-500">
           · {group.count} {info.scope === "site" ? (group.count === 1 ? "finding" : "findings") : group.count === 1 ? "page" : "pages"}
@@ -668,7 +675,7 @@ const PRIORITY_LABEL = { 1: "Do this week", 2: "Next", 3: "Later" } as const;
 function CheckResult({ ok, title, children }: { ok: boolean; title: string; children: ReactNode }) {
   return (
     <Card className="p-5">
-      <div className="flex items-center gap-2">
+      <div className="flex items-start gap-2.5">
         <Badge tone={ok ? "green" : "red"}>{ok ? "Yes" : "No"}</Badge>
         <h3 className="font-semibold text-ink-900">{title}</h3>
       </div>
@@ -700,7 +707,7 @@ function QuestionTrend({ q, before }: { q: QuestionResult; before?: QuestionResu
   if (!before || before.error || q.error) return null;
   const now = questionCredit(q);
   const then = questionCredit(before);
-  if (Math.abs(now - then) < 0.01) return <span className="text-xs text-ink-400">No change since last audit</span>;
+  if (Math.abs(now - then) < 0.01) return <span className="text-xs text-ink-500">No change since last audit</span>;
   return now > then ? (
     <span className="text-xs font-semibold text-emerald-600">↑ Better than last audit</span>
   ) : (
@@ -779,7 +786,7 @@ export function VisibilityTab({ audit, previous, canCompare }: { audit: Audit; p
             {v.brandSearchFindsSite ? "finds" : "doesn't find"} your site · AI {v.aiKnowsBrand ? "knows" : "doesn't know"} your brand
           </p>
           {v.trackedSince && (
-            <p className="text-xs text-ink-400">
+            <p className="text-xs text-ink-500">
               The same questions are tracked every audit (since {formatDate(new Date(v.trackedSince))}), so changes in this
               score reflect real changes.
             </p>
@@ -843,14 +850,13 @@ export function VisibilityTab({ audit, previous, canCompare }: { audit: Audit; p
                     <Badge tone={action.priority === 1 ? "red" : action.priority === 2 ? "amber" : "gray"}>
                       {PRIORITY_LABEL[action.priority] ?? "Later"}
                     </Badge>
-                    <Badge tone="indigo">{ACTION_KIND_LABEL[action.kind] ?? action.kind}</Badge>
+                    <span className="text-sm text-ink-500">{ACTION_KIND_LABEL[action.kind] ?? action.kind}</span>
                   </div>
                   <p className="mt-2 text-sm text-ink-600">{action.why}</p>
-                  <ul className="mt-3 space-y-1.5 text-sm text-ink-800">
+                  <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-ink-800">
                     {action.steps.map((step, j) => (
-                      <li key={j} className="flex gap-2">
-                        <CheckIcon className="mt-0.5 shrink-0 text-ink-400" />
-                        <span>{step}</span>
+                      <li key={j}>
+                        {step}
                       </li>
                     ))}
                   </ul>
@@ -994,6 +1000,8 @@ export function VisibilityTab({ audit, previous, canCompare }: { audit: Audit; p
   );
 }
 
+/** Audits shown in the score cards' small trend lines. */
+const SPARKLINE_AUDITS = 12;
 const SCORE_KINDS: ChecksKind[] = ["aeo", "seo", "geo"];
 
 async function auditFindings(auditId: string): Promise<{ pageUrls: string[]; issues: SeoIssueRow[] }> {
@@ -1007,7 +1015,11 @@ async function auditFindings(auditId: string): Promise<{ pageUrls: string[]; iss
 
 /** AEO, SEO and GEO scores for the latest audit, each with its change and issue count, linking to its tab. */
 export async function ScoreCards({ audit, previous, websiteId }: { audit: Audit; previous?: Audit; websiteId: string }) {
-  const [current, prior] = await Promise.all([auditFindings(audit.id), previous ? auditFindings(previous.id) : null]);
+  const [current, prior, trends] = await Promise.all([
+    auditFindings(audit.id),
+    previous ? auditFindings(previous.id) : null,
+    loadTrends([websiteId], SPARKLINE_AUDITS),
+  ]);
   // Audits from before the SEO/GEO checks existed (no saved SEO score) can't be compared for those reports.
   const priorHasAllChecks = previous?.seoScore !== null && previous?.seoScore !== undefined;
 
@@ -1017,35 +1029,26 @@ export async function ScoreCards({ audit, previous, websiteId }: { audit: Audit;
     v && priorVisibility && sameQuestions(priorVisibility.questions, v.questions) ? v.score - priorVisibility.score : null;
   const answered = v ? v.questions.filter((q) => !q.error) : [];
 
+  const history = trends.get(websiteId) ?? [];
+  const context = (text: string, high: number) => (
+    <>
+      {text}
+      {high > 0 && <span className="text-rose-700"> · {high} high</span>}
+    </>
+  );
+
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-      <Link
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <ScoreCard
+        label="Real visibility"
         href={`/dashboard/websites/${websiteId}?tab=visibility`}
-        scroll={false}
-        className="group rounded-xl focus-visible:outline-2 focus-visible:outline-aurora-500"
+        score={v ? v.score : null}
+        change={visibilityDelta}
+        history={history}
+        metric="visibility"
       >
-        <Card className="flex h-full items-center gap-4 p-5 ring-aurora-500 transition group-hover:ring-aurora-400">
-          <ScoreRing score={v ? v.score : null} size={72} />
-          <div className="min-w-0">
-            <p className="text-sm font-medium text-ink-700">Real visibility</p>
-            {v ? (
-              visibilityDelta !== null ? (
-                <p className="text-sm font-semibold" style={{ color: visibilityDelta >= 0 ? scoreColor(100) : scoreColor(0) }}>
-                  {visibilityDelta >= 0 ? `+${visibilityDelta}` : visibilityDelta} since last audit
-                </p>
-              ) : (
-                <p className="text-sm text-ink-500">Measured with AI search</p>
-              )
-            ) : (
-              <p className="text-sm text-ink-500">Not measured yet</p>
-            )}
-            <p className="mt-0.5 text-xs text-ink-500">
-              {v ? `Cited for ${answered.filter((q) => q.cited).length} of ${answered.length} questions · ` : ""}
-              <span className="text-aurora-600 group-hover:underline">{v ? "See action plan →" : "Details →"}</span>
-            </p>
-          </div>
-        </Card>
-      </Link>
+        {v ? `Cited for ${answered.filter((q) => q.cited).length} of ${answered.length} questions` : "Not measured yet"}
+      </ScoreCard>
       {SCORE_KINDS.map((kind) => {
         const config = CHECKS[kind];
         const rows = current.issues.filter((r) => config.codes.has(r.code) && !INFORMATIONAL_CODES.has(r.code));
@@ -1055,37 +1058,74 @@ export async function ScoreCards({ audit, previous, websiteId }: { audit: Audit;
         const delta = comparable
           ? score - (previous?.scoring?.pillars[kind].final ?? config.compute(prior.pageUrls, prior.issues))
           : null;
-        const high = rows.filter((r) => r.severity === "high").length;
         return (
-          <Link
+          <ScoreCard
             key={kind}
+            label={config.title}
             href={`/dashboard/websites/${websiteId}?tab=${kind}`}
-            scroll={false}
-            className="group rounded-xl focus-visible:outline-2 focus-visible:outline-aurora-500"
+            score={score}
+            change={delta}
+            history={history}
+            metric={kind}
           >
-            <Card className="flex h-full items-center gap-4 p-5 transition group-hover:ring-aurora-400">
-              <ScoreRing score={score} size={72} />
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-ink-700">
-                  {config.title} <span className="font-normal text-ink-500">· {audit.scoring?.review ? `checks + ${reviewerName(audit.scoring.review)}` : "checks"}</span>
-                </p>
-                {delta !== null ? (
-                  <p className="text-sm font-semibold" style={{ color: delta >= 0 ? scoreColor(100) : scoreColor(0) }}>
-                    {delta >= 0 ? `+${delta}` : delta} since last audit
-                  </p>
-                ) : (
-                  <p className="text-sm text-ink-500">{previous ? "New score" : "First audit"}</p>
-                )}
-                <p className="mt-0.5 text-xs text-ink-500">
-                  {rows.length} {rows.length === 1 ? "issue" : "issues"}
-                  {high > 0 && ` · ${high} high`} · <span className="text-aurora-600 group-hover:underline">View fixes →</span>
-                </p>
-              </div>
-            </Card>
-          </Link>
+            {context(`${rows.length} ${rows.length === 1 ? "issue" : "issues"}`, rows.filter((r) => r.severity === "high").length)}
+          </ScoreCard>
         );
       })}
     </div>
+  );
+}
+
+function ScoreCard({
+  label,
+  href,
+  score,
+  change,
+  history,
+  metric,
+  children,
+}: {
+  label: string;
+  href: string;
+  score: number | null;
+  /** Since the last audit. Null when the two can't be compared. */
+  change: number | null;
+  history: TrendAudit[];
+  metric: TrendMetric;
+  children: ReactNode;
+}) {
+  const { points, latest } = trendOf(history, metric);
+  return (
+    <Link href={href} scroll={false} className="group rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-aurora-600">
+      <Card className="flex h-full flex-col p-4 transition-colors group-hover:border-ink-400 sm:p-5">
+        <p className="flex items-center justify-between gap-2 text-sm font-medium text-ink-600">
+          {label}
+          <Icon name="chevron" className="h-4 w-4 text-ink-500 group-hover:text-ink-900" />
+        </p>
+        <div className="mt-2 flex items-end justify-between gap-2">
+          <p className="flex items-baseline gap-2 text-sm tabular-nums">
+            <span className="text-3xl font-semibold tracking-tight text-ink-900">{score ?? "-"}</span>
+            {score !== null && <span className="sr-only">out of 100</span>}
+            {change !== null && (
+              <span title="Since the last audit">
+                {change === 0 ? <span className="text-ink-500">No change</span> : <ScoreChange change={change} />}
+                <span className="sr-only"> since the last audit</span>
+              </span>
+            )}
+          </p>
+          {/* Only when the saved history ends at the score shown. */}
+          {latest === score && (
+            <span className="mb-1 hidden sm:block">
+              <Sparkline points={points.map((p) => ({ at: p.at.getTime(), value: p.value }))} />
+            </span>
+          )}
+        </div>
+        <div className="mt-3">
+          <ScoreBar score={score} />
+        </div>
+        <p className="mt-3 text-xs text-ink-500">{children}</p>
+      </Card>
+    </Link>
   );
 }
 
@@ -1109,37 +1149,33 @@ export async function PagesTab({ auditId }: { auditId: string }) {
   if (rows.length === 0) return <EmptyState title="No pages yet" description="Pages appear here once an audit has crawled your site." />;
 
   return (
-    <Card className="overflow-x-auto">
-      <table className="w-full min-w-[640px] text-left text-sm">
-        <thead className="border-b border-ink-200 bg-ink-50 text-xs text-ink-500 uppercase">
-          <tr>
-            <th scope="col" className="px-4 py-3 font-medium">Page</th>
-            <th scope="col" className="px-4 py-3 font-medium">Score</th>
-            <th scope="col" className="px-4 py-3 font-medium">Issues</th>
-            <th scope="col" className="px-4 py-3 font-medium">Words</th>
-            <th scope="col" className="px-4 py-3 font-medium">Schema</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-ink-100">
-          {rows.map((row) => (
-            <tr key={row.id} className="align-top">
-              <td className="max-w-md px-4 py-3">
-                <a href={row.url} target="_blank" rel="noopener noreferrer nofollow" className="font-medium break-all text-aurora-600 hover:underline">
-                  {row.url}
-                </a>
-                <p className="mt-0.5 truncate text-xs text-ink-500">
-                  {row.statusCode && row.statusCode >= 400 ? `HTTP ${row.statusCode}` : row.statusCode === 0 ? "Could not load" : row.title || "(no title)"}
-                </p>
-              </td>
-              <td className="px-4 py-3 font-semibold text-ink-900">{row.score ?? "-"}</td>
-              <td className="px-4 py-3 text-ink-700">{row.issueCount}</td>
-              <td className="px-4 py-3 text-ink-700">{row.words ?? "-"}</td>
-              <td className="px-4 py-3 text-xs text-ink-500">{row.schemaTypes || "-"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Card>
+    <DataTable
+      minWidth={640}
+      columns={[
+        { label: "Page" },
+        { label: "Score", right: true },
+        { label: "Issues", right: true },
+        { label: "Words", right: true },
+        { label: "Schema" },
+      ]}
+    >
+      {rows.map((row) => (
+        <tr key={row.id} className="align-top">
+          <td className="max-w-md px-5 py-3">
+            <a href={row.url} target="_blank" rel="noopener noreferrer nofollow" className="font-medium break-all text-aurora-600 hover:underline">
+              {row.url}
+            </a>
+            <p className="mt-0.5 truncate text-xs text-ink-500">
+              {row.statusCode && row.statusCode >= 400 ? `HTTP ${row.statusCode}` : row.statusCode === 0 ? "Could not load" : row.title || "(no title)"}
+            </p>
+          </td>
+          <td className="px-5 py-3 text-right font-semibold text-ink-900 tabular-nums">{row.score ?? "-"}</td>
+          <td className="px-5 py-3 text-right text-ink-700 tabular-nums">{row.issueCount}</td>
+          <td className="px-5 py-3 text-right text-ink-700 tabular-nums">{row.words?.toLocaleString("en-US") ?? "-"}</td>
+          <td className="px-5 py-3 text-xs text-ink-500">{row.schemaTypes || "-"}</td>
+        </tr>
+      ))}
+    </DataTable>
   );
 }
 
@@ -1148,50 +1184,42 @@ const TRIGGER_LABEL: Record<string, string> = { initial: "First audit", schedule
 export function HistoryTab({ audits }: { audits: Audit[] }) {
   if (audits.length === 0) return <EmptyState title="No audits yet" description="Your audit history will appear here." />;
   return (
-    <Card className="overflow-x-auto">
-      <table className="w-full min-w-[640px] text-left text-sm">
-        <thead className="border-b border-ink-200 bg-ink-50 text-xs text-ink-500 uppercase">
-          <tr>
-            <th scope="col" className="px-4 py-3 font-medium">Started</th>
-            <th scope="col" className="px-4 py-3 font-medium">Type</th>
-            <th scope="col" className="px-4 py-3 font-medium">Status</th>
-            <th scope="col" className="px-4 py-3 font-medium">Score</th>
-            <th scope="col" className="px-4 py-3 font-medium">Pages</th>
-            <th scope="col" className="px-4 py-3 font-medium">Issues</th>
-            <th scope="col" className="px-4 py-3 font-medium">Duration</th>
-            <th scope="col" className="px-4 py-3 font-medium"><span className="sr-only">Export</span></th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-ink-100">
-          {audits.map((audit) => (
-            <tr key={audit.id}>
-              <td className="px-4 py-3 whitespace-nowrap text-ink-700">{formatDateTime(audit.startedAt ?? audit.queuedAt)}</td>
-              <td className="px-4 py-3 text-ink-700">{TRIGGER_LABEL[audit.trigger] ?? audit.trigger}</td>
-              <td className="px-4 py-3">
-                <Badge
-                  tone={
-                    audit.status === "completed" ? "green" : audit.status === "failed" ? "red" : audit.status === "cancelled" ? "gray" : "indigo"
-                  }
-                >
-                  {audit.status}
-                </Badge>
-                {audit.error && audit.status === "failed" && <p className="mt-1 max-w-xs text-xs text-rose-600">{audit.error}</p>}
-              </td>
-              <td className="px-4 py-3 font-semibold text-ink-900">{audit.score ?? "-"}</td>
-              <td className="px-4 py-3 text-ink-700">{audit.pagesCrawled}</td>
-              <td className="px-4 py-3 text-ink-700">{audit.issuesHigh + audit.issuesMedium + audit.issuesLow}</td>
-              <td className="px-4 py-3 text-ink-700">{formatDuration(audit.startedAt, audit.finishedAt)}</td>
-              <td className="px-4 py-3 text-right">
-                {audit.status === "completed" && (
-                  <a href={`/api/audits/${audit.id}/export`} download className="text-xs font-medium text-aurora-600 hover:underline">
-                    CSV
-                  </a>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Card>
+    <DataTable
+      minWidth={720}
+      columns={[
+        { label: "Started" },
+        { label: "Type" },
+        { label: "Status" },
+        { label: "Score", right: true },
+        { label: "Pages", right: true },
+        { label: "Issues", right: true },
+        { label: "Duration", right: true },
+        { label: "Export", hidden: true },
+      ]}
+    >
+      {audits.map((audit) => (
+        <tr key={audit.id}>
+          <td className="px-5 py-3 whitespace-nowrap text-ink-700">{formatDateTime(audit.startedAt ?? audit.queuedAt)}</td>
+          <td className="px-5 py-3 text-ink-700">{TRIGGER_LABEL[audit.trigger] ?? audit.trigger}</td>
+          <td className="px-5 py-3">
+            <StatusText tone={audit.status === "failed" ? "red" : "gray"}>
+              {audit.status[0].toUpperCase() + audit.status.slice(1)}
+            </StatusText>
+            {audit.error && audit.status === "failed" && <p className="mt-1 max-w-xs text-xs text-rose-600">{audit.error}</p>}
+          </td>
+          <td className="px-5 py-3 text-right font-semibold text-ink-900 tabular-nums">{audit.score ?? "-"}</td>
+          <td className="px-5 py-3 text-right text-ink-700 tabular-nums">{audit.pagesCrawled}</td>
+          <td className="px-5 py-3 text-right text-ink-700 tabular-nums">{audit.issuesHigh + audit.issuesMedium + audit.issuesLow}</td>
+          <td className="px-5 py-3 text-right whitespace-nowrap text-ink-700 tabular-nums">{formatDuration(audit.startedAt, audit.finishedAt)}</td>
+          <td className="px-5 py-3 text-right">
+            {audit.status === "completed" && (
+              <a href={`/api/audits/${audit.id}/export`} download className="text-xs font-medium text-aurora-600 hover:underline">
+                CSV
+              </a>
+            )}
+          </td>
+        </tr>
+      ))}
+    </DataTable>
   );
 }

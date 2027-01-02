@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { TrackingForm } from "@/components/dashboard/tracking-form";
 import { Card, cn, Notice } from "@/components/ui";
+import { DataTable } from "@/components/dashboard/kit";
 import type { Audit, Website } from "@/db/schema";
 import { compareStandings, type Standing } from "@/lib/aeo/progress";
 import { MAX_QUESTION_LENGTH } from "@/lib/aeo/tracking";
@@ -85,30 +86,26 @@ export function CompetitorStandings({
           Name the competitors you care about to see who AI cites more often. They&apos;re measured from the next audit on.
         </Notice>
       ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full min-w-[480px] text-left text-sm">
-            <thead className="border-b border-ink-200 bg-ink-50 text-xs text-ink-500 uppercase">
-              <tr>
-                <th scope="col" className="px-4 py-3 font-medium">Website</th>
-                <th scope="col" className="px-4 py-3 font-medium">Answers citing it</th>
-                <th scope="col" className="px-4 py-3 font-medium">Share</th>
-                <th scope="col" className="px-4 py-3 font-medium">Share last audit</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-ink-100">
-              {standings.map((s) => (
-                <tr key={s.domain ?? "you"} className={cn(s.domain === null && "bg-aurora-50")}>
-                  <th scope="row" className="px-4 py-3 font-medium text-ink-900">{s.domain ?? "You"}</th>
-                  <td className="px-4 py-3 text-ink-700">
-                    {s.cited} of {s.runs}
-                  </td>
-                  <td className="px-4 py-3 font-semibold text-ink-900">{percent(s)}%</td>
-                  <td className="px-4 py-3 text-ink-700">{s.before ? `${percent(s.before)}%` : "-"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
+        <DataTable
+          minWidth={520}
+          columns={[
+            { label: "Website" },
+            { label: "Answers citing it", right: true },
+            { label: "Share", right: true },
+            { label: "Share last audit", right: true },
+          ]}
+        >
+          {standings.map((s) => (
+            <tr key={s.domain ?? "you"} className={cn(s.domain === null && "bg-aurora-50")}>
+              <th scope="row" className="px-5 py-3 font-medium text-ink-900">{s.domain ?? "You"}</th>
+              <td className="px-5 py-3 text-right text-ink-700 tabular-nums">
+                {s.cited} of {s.runs}
+              </td>
+              <td className="px-5 py-3 text-right font-semibold text-ink-900 tabular-nums">{percent(s)}%</td>
+              <td className="px-5 py-3 text-right text-ink-700 tabular-nums">{s.before ? `${percent(s.before)}%` : "-"}</td>
+            </tr>
+          ))}
+        </DataTable>
       )}
     </section>
   );

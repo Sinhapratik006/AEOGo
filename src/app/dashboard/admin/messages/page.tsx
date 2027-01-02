@@ -37,11 +37,11 @@ async function AdminMessages() {
       />
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="space-y-6 lg:col-span-3">
-          <Card className="p-6">
+          <Card className="p-5">
             <h2 className="mb-5 font-semibold text-ink-900">New message</h2>
             <ComposeMessageForm recipients={recipients} />
           </Card>
-          <Card className="p-6">
+          <Card className="p-5">
             <h2 className="flex flex-wrap items-center gap-2 font-semibold text-ink-900">
               Automatic message after a free audit
               <Badge tone={freeAudit.enabled ? "green" : "gray"}>{freeAudit.enabled ? "On" : "Off"}</Badge>

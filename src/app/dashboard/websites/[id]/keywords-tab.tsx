@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Badge, Card, Notice } from "@/components/ui";
+import { Card, Notice, StatusText } from "@/components/ui";
+import { DataTable, Section } from "@/components/dashboard/kit";
 import type { Audit, Website } from "@/db/schema";
 import { INTENT_LABEL, type KeywordIdea } from "@/lib/aeo/keyword-plan";
 import { formatDate } from "@/lib/format";
@@ -15,34 +16,33 @@ function pathOf(url: string): string {
   }
 }
 
-const LEVEL_TONE = { low: "green", medium: "amber", high: "red" } as const;
+const LEVEL_TONE = { low: "gray", medium: "amber", high: "red" } as const;
 
 function KeywordRow({ k, showMeasured }: { k: KeywordIdea; showMeasured: boolean }) {
   return (
     <tr>
-      <td className="px-4 py-3">
+      <td className="px-5 py-3">
         <p className="font-medium text-ink-900">{k.keyword}</p>
         {k.why && <p className="mt-0.5 text-xs text-ink-500">{k.why}</p>}
       </td>
-      <td className="px-4 py-3 text-ink-700">{INTENT_LABEL[k.intent]}</td>
-      <td className="px-4 py-3">
-        <Badge tone={k.potential === "high" ? "green" : "gray"}>{k.potential === "high" ? "High" : "Medium"}</Badge>
+      <td className="px-5 py-3 text-ink-700">{INTENT_LABEL[k.intent]}</td>
+      <td className="px-5 py-3">
+        <span className={k.potential === "high" ? "font-medium text-ink-900" : "text-ink-600"}>{k.potential === "high" ? "High" : "Medium"}</span>
       </td>
-      <td className="px-4 py-3">
-        <Badge tone={LEVEL_TONE[k.difficulty]}>{k.difficulty[0].toUpperCase() + k.difficulty.slice(1)}</Badge>
+      <td className="px-5 py-3">
+        <StatusText tone={LEVEL_TONE[k.difficulty]}>{k.difficulty[0].toUpperCase() + k.difficulty.slice(1)}</StatusText>
       </td>
       {showMeasured && (
-        <td className="px-4 py-3 text-ink-700">
-          {k.measured ? (
-            <>
-              #{k.measured.position} · {k.measured.impressions.toLocaleString("en-US")} views
-            </>
-          ) : (
-            <span className="text-ink-400">Not yet</span>
-          )}
-        </td>
+        <>
+          <td className="px-5 py-3 text-right text-ink-700 tabular-nums">
+            {k.measured ? k.measured.position.toFixed(1) : <span className="text-ink-500">Not yet</span>}
+          </td>
+          <td className="px-5 py-3 text-right text-ink-700 tabular-nums">
+            {k.measured ? k.measured.impressions.toLocaleString("en-US") : <span className="text-ink-500">-</span>}
+          </td>
+        </>
       )}
-      <td className="px-4 py-3">
+      <td className="px-5 py-3">
         {k.targetUrl ? (
           <a href={k.targetUrl} target="_blank" rel="noopener noreferrer" className="text-aurora-600 hover:underline">
             {pathOf(k.targetUrl)}
@@ -117,34 +117,24 @@ export function KeywordsTab({ site, audit }: { site: Website; audit: Audit }) {
         </Notice>
       )}
 
-      <Card className="overflow-x-auto">
-        <table className="w-full min-w-[720px] text-left text-sm">
-          <thead className="border-b border-ink-200 bg-ink-50 text-xs text-ink-500 uppercase">
-            <tr>
-              <th scope="col" className="px-4 py-3 font-medium">Keyword</th>
-              <th scope="col" className="px-4 py-3 font-medium">Searcher is</th>
-              <th scope="col" className="px-4 py-3 font-medium">Potential</th>
-              <th scope="col" className="px-4 py-3 font-medium">Difficulty</th>
-              {keywords.fromSearchConsole && (
-                <th scope="col" className="px-4 py-3 font-medium">On Google now</th>
-              )}
-              <th scope="col" className="px-4 py-3 font-medium">Page to rank</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-ink-100">
-            {keywords.keywords.map((k) => (
-              <KeywordRow key={k.keyword} k={k} showMeasured={keywords.fromSearchConsole} />
-            ))}
-          </tbody>
-        </table>
-      </Card>
+      <DataTable
+        minWidth={820}
+        columns={[
+          { label: "Keyword" },
+          { label: "Searcher is" },
+          { label: "Potential" },
+          { label: "Difficulty" },
+          ...(keywords.fromSearchConsole ? [{ label: "Google position", right: true }, { label: "Views", right: true }] : []),
+          { label: "Page to rank" },
+        ]}
+      >
+        {keywords.keywords.map((k) => (
+          <KeywordRow key={k.keyword} k={k} showMeasured={keywords.fromSearchConsole} />
+        ))}
+      </DataTable>
 
       {newPages.length > 0 && (
-        <section className="space-y-3">
-          <div>
-            <h2 className="text-lg font-semibold text-ink-900">Pages to create</h2>
-            <p className="mt-1 text-sm text-ink-600">No page on your website covers these keywords yet. A new page for each can rank for it.</p>
-          </div>
+        <Section title="Pages to create" intro="No page on your website covers these keywords yet. A new page for each can rank for it.">
           <div className="grid gap-4 md:grid-cols-2">
             {newPages.map((k) => (
               <Card key={k.keyword} className="space-y-2 p-5 text-sm">
@@ -161,7 +151,7 @@ export function KeywordsTab({ site, audit }: { site: Website; audit: Audit }) {
               </Card>
             ))}
           </div>
-        </section>
+        </Section>
       )}
 
       <p className="text-xs text-ink-500">

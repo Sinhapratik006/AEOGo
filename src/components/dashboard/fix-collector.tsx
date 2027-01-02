@@ -44,7 +44,7 @@ export function ExportFixesBar({ domain }: { domain: string }) {
   }
 
   return (
-    <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+    <Card className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
       <div className="text-sm">
         <p className="font-semibold text-ink-900">AI fixes ready to export</p>
         <p className="text-ink-600" role="status">

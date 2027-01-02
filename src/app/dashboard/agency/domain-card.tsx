@@ -12,7 +12,7 @@ export async function DomainCard({ agency }: { agency: Agency }) {
   const domain = await getReportDomain(agency.id);
   const connected = domain?.status === "verified";
   return (
-    <Card className="space-y-4 p-6">
+    <Card className="space-y-4 p-5">
       <div>
         <div className="flex items-start justify-between gap-3">
           <h2 className="font-semibold text-ink-900">Report domain</h2>

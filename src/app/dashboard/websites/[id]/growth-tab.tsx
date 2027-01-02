@@ -2,7 +2,8 @@ import { eq } from "drizzle-orm";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { CopyButton } from "@/components/dashboard/draft-actions";
-import { Badge, Card, Notice, SeverityBadge } from "@/components/ui";
+import { Badge, Card, Notice } from "@/components/ui";
+import { Section, SeverityLabel } from "@/components/dashboard/kit";
 import { getDb } from "@/db";
 import { issues, type Audit, type Website } from "@/db/schema";
 import { brandFoundOn, questionsCiting, type ContentIdea, type PlatformPick, type RedditKit, type RedditPost } from "@/lib/aeo/growth-plan";
@@ -13,18 +14,6 @@ import { formatDate } from "@/lib/format";
 import { PLANS } from "@/lib/plans";
 
 const TOP_ISSUES = 5;
-
-function Section({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
-  return (
-    <section className="space-y-3">
-      <div>
-        <h2 className="text-lg font-semibold text-ink-900">{title}</h2>
-        <p className="mt-1 text-sm text-ink-600">{intro}</p>
-      </div>
-      {children}
-    </section>
-  );
-}
 
 function Locked({ count, noun }: { count: number; noun: string }) {
   if (count <= 0) return null;
@@ -78,7 +67,7 @@ async function TopIssues({ audit, websiteId }: { audit: Audit; websiteId: string
               return (
                 <li key={issue.code}>
                   <div className="flex flex-wrap items-center gap-2">
-                    <SeverityBadge severity={issue.severity} />
+                    <SeverityLabel severity={issue.severity} />
                     <Link
                       href={`/dashboard/websites/${websiteId}?tab=${["aeo", "seo", "geo"].includes(tab) ? tab : "aeo"}#issue-${issue.code}`}
                       className="font-medium text-ink-900 hover:underline"
@@ -89,7 +78,7 @@ async function TopIssues({ audit, websiteId }: { audit: Audit; websiteId: string
                       {info.scope === "site" ? "site-wide" : `${issue.urls.size} page${issue.urls.size === 1 ? "" : "s"}`}
                     </span>
                   </div>
-                  <p className="mt-1 text-ink-600">{info.fix}</p>
+                  <p className="mt-1 text-ink-600 sm:pl-20">{info.fix}</p>
                 </li>
               );
             })}
@@ -102,6 +91,10 @@ async function TopIssues({ audit, websiteId }: { audit: Audit; websiteId: string
 
 function Platform({ platform, rank, report }: { platform: PlatformPick; rank: number; report: VisibilityReport | null }) {
   const cited = report ? questionsCiting(report, platform.domain) : 0;
+  const facts = [
+    cited > 0 && `AI cited it for ${cited} of your questions`,
+    report && brandFoundOn(report, platform.domain) && "You're already mentioned here",
+  ].filter(Boolean);
   return (
     <Card className="space-y-3 p-5">
       <div className="flex flex-wrap items-center gap-2">
@@ -109,13 +102,8 @@ function Platform({ platform, rank, report }: { platform: PlatformPick; rank: nu
           {rank}. {platform.name}
         </h3>
         <Badge tone={platform.fit === "high" ? "green" : "gray"}>{platform.fit === "high" ? "Great fit" : "Good fit"}</Badge>
-        {cited > 0 && (
-          <Badge tone="indigo">
-            AI cited it for {cited} of your questions
-          </Badge>
-        )}
-        {report && brandFoundOn(report, platform.domain) && <Badge tone="blue">You&apos;re already mentioned here</Badge>}
       </div>
+      {facts.length > 0 && <p className="text-sm text-ink-500">{facts.join(" · ")}</p>}
       <p className="text-sm text-ink-600">{platform.why}</p>
       <ol className="list-decimal space-y-1 pl-5 text-sm text-ink-800">
         {platform.steps.map((step) => (

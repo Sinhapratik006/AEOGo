@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import Link from "next/link";
-import { Badge, Card, EmptyState, Notice, SeverityBadge } from "@/components/ui";
+import { Badge, Card, EmptyState, Notice } from "@/components/ui";
+import { SeverityLabel } from "@/components/dashboard/kit";
 import { getDb } from "@/db";
 import { audits, repoCommits, type Audit, type RepoCommit, type Website } from "@/db/schema";
 import type { FixItem, FixList } from "@/lib/aeo/fix-list";
@@ -42,7 +43,7 @@ function Items({ items, withFix }: { items: FixItem[]; withFix?: boolean }) {
         return (
           <li key={item.code}>
             <div className="flex flex-wrap items-center gap-2">
-              <SeverityBadge severity={item.severity} />
+              <SeverityLabel severity={item.severity} />
               <span className="font-medium text-ink-900">{info.title}</span>
               <span className="text-ink-500">{item.pages ? `${item.pages} page${item.pages === 1 ? "" : "s"}` : "site-wide"}</span>
             </div>

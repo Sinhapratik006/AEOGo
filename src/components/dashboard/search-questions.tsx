@@ -21,6 +21,7 @@ import { useFixCollector } from "./fix-collector";
 import { GoogleLogo } from "../google-logo";
 import { FormError, Spinner } from "../form";
 import { Badge, buttonClasses, Card, cn, Notice } from "../ui";
+import { DataTable } from "./kit";
 
 const INPUT =
   "rounded-lg border-0 px-3 py-1.5 text-sm text-ink-900 shadow-sm ring-1 ring-ink-300 ring-inset focus:ring-2 focus:ring-aurora-600 focus:ring-inset focus:outline-none";
@@ -288,7 +289,7 @@ export function SearchQuestions({
 
       {(csv || (gsc.connected && gsc.property)) && (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
             <Stat label="Long queries" value={ranked.length} sub={!csv && gsc.range ? `${gsc.range.startDate} to ${gsc.range.endDate}` : undefined} />
             <Stat label="Opportunities" value={opportunities.length} sub="Many impressions, few clicks" />
             <Stat
@@ -299,7 +300,7 @@ export function SearchQuestions({
           </div>
 
           <Card>
-            <div className="flex flex-wrap items-center gap-3 border-b border-ink-200 p-4 text-sm text-ink-700">
+            <div className="flex flex-wrap items-center gap-3 border-b border-ink-200 px-5 py-4 text-sm text-ink-700">
               <label className="flex items-center gap-2">
                 <input type="checkbox" checked={onlyOpportunities} onChange={(e) => setOnlyOpportunities(e.target.checked)} />
                 Opportunities only
@@ -343,74 +344,73 @@ export function SearchQuestions({
                   : "No query matches these filters. Lower the minimum impressions or raise the CTR limit."}
               </p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[760px] text-left text-sm">
-                  <thead className="border-b border-ink-200 bg-ink-50 text-xs text-ink-500 uppercase">
-                    <tr>
-                      <th scope="col" className="px-4 py-3 font-medium">Query</th>
-                      <th scope="col" className="px-4 py-3 font-medium">Page that ranks</th>
-                      <th scope="col" className="px-4 py-3 text-right font-medium">Impr.</th>
-                      <th scope="col" className="px-4 py-3 text-right font-medium">Clicks</th>
-                      <th scope="col" className="px-4 py-3 text-right font-medium">CTR</th>
-                      <th scope="col" className="px-4 py-3 text-right font-medium">Pos.</th>
-                      <th scope="col" className="px-4 py-3 font-medium"><span className="sr-only">Actions</span></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-ink-100">
-                    {shown.slice(0, 300).map((row) => {
-                      const result = results[row.query];
-                      const loading = result?.kind === "loading";
-                      return (
-                        <Fragment key={row.query}>
-                          <tr className={cn(isOpportunity(row, filter) && "bg-amber-50/40")}>
-                            <td className="max-w-sm px-4 py-3 text-ink-900">{row.query}</td>
-                            <td className="max-w-56 truncate px-4 py-3 text-ink-600">
-                              {row.page ? (
-                                <a href={row.page} target="_blank" rel="noopener noreferrer nofollow" className="hover:text-ink-900" title={row.page}>
-                                  {path(row.page)}
-                                </a>
-                              ) : (
-                                <span className="text-ink-400">Unknown</span>
-                              )}
-                              {row.otherPages > 0 && <span className="ml-1 text-xs text-ink-400">+{row.otherPages}</span>}
-                            </td>
-                            <td className="px-4 py-3 text-right tabular-nums text-ink-900">{row.impressions.toLocaleString("en-US")}</td>
-                            <td className="px-4 py-3 text-right tabular-nums text-ink-700">{row.clicks.toLocaleString("en-US")}</td>
-                            <td className="px-4 py-3 text-right tabular-nums text-ink-700">{pct(row.ctr)}</td>
-                            <td className="px-4 py-3 text-right tabular-nums text-ink-700">{row.position || "-"}</td>
-                            <td className="px-4 py-3">
-                              {canAskAi && (
-                                <div className="flex justify-end gap-2">
-                                  <button type="button" disabled={loading} onClick={() => run(row, "draft")} className={buttonClasses("secondary", "sm")}>
-                                    {loading && result.mode === "draft" && <Spinner />} Draft answer
-                                  </button>
-                                  <button type="button" disabled={loading} onClick={() => run(row, "ai")} className={buttonClasses("ghost", "sm")}>
-                                    {loading && result.mode === "ai" && <Spinner />} Ask AI search
-                                  </button>
-                                </div>
-                              )}
+              <>
+                <DataTable
+                  bare
+                  minWidth={860}
+                  columns={[
+                    { label: "Query" },
+                    { label: "Page that ranks" },
+                    { label: "Impr.", right: true },
+                    { label: "Clicks", right: true },
+                    { label: "CTR", right: true },
+                    { label: "Pos.", right: true },
+                    { label: "Actions", hidden: true },
+                  ]}
+                >
+                  {shown.slice(0, 300).map((row) => {
+                    const result = results[row.query];
+                    const loading = result?.kind === "loading";
+                    return (
+                      <Fragment key={row.query}>
+                        <tr className={cn(isOpportunity(row, filter) && "bg-amber-50/40")}>
+                          <td className="max-w-sm px-5 py-3 text-ink-900">{row.query}</td>
+                          <td className="max-w-56 truncate px-5 py-3 text-ink-600">
+                            {row.page ? (
+                              <a href={row.page} target="_blank" rel="noopener noreferrer nofollow" className="hover:text-ink-900" title={row.page}>
+                                {path(row.page)}
+                              </a>
+                            ) : (
+                              <span className="text-ink-500">Unknown</span>
+                            )}
+                            {row.otherPages > 0 && <span className="ml-1 text-xs text-ink-500">+{row.otherPages}</span>}
+                          </td>
+                          <td className="px-5 py-3 text-right tabular-nums text-ink-900">{row.impressions.toLocaleString("en-US")}</td>
+                          <td className="px-5 py-3 text-right tabular-nums text-ink-700">{row.clicks.toLocaleString("en-US")}</td>
+                          <td className="px-5 py-3 text-right tabular-nums text-ink-700">{pct(row.ctr)}</td>
+                          <td className="px-5 py-3 text-right tabular-nums text-ink-700">{row.position || "-"}</td>
+                          <td className="px-5 py-3">
+                            {canAskAi && (
+                              <div className="flex justify-end gap-2">
+                                <button type="button" disabled={loading} onClick={() => run(row, "draft")} className={buttonClasses("secondary", "sm")}>
+                                  {loading && result.mode === "draft" && <Spinner />} Draft answer
+                                </button>
+                                <button type="button" disabled={loading} onClick={() => run(row, "ai")} className={buttonClasses("ghost", "sm")}>
+                                  {loading && result.mode === "ai" && <Spinner />} Ask AI search
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                        {result && result.kind !== "loading" && (
+                          <tr>
+                            <td colSpan={7} className="bg-ink-50 px-5 py-4">
+                              <ResultPanel result={result} onClose={() =>
+                                  setResults((r) => Object.fromEntries(Object.entries(r).filter(([q]) => q !== row.query)))
+                                } />
                             </td>
                           </tr>
-                          {result && result.kind !== "loading" && (
-                            <tr>
-                              <td colSpan={7} className="bg-ink-50 px-4 py-4">
-                                <ResultPanel result={result} onClose={() =>
-                                    setResults((r) => Object.fromEntries(Object.entries(r).filter(([q]) => q !== row.query)))
-                                  } />
-                              </td>
-                            </tr>
-                          )}
-                        </Fragment>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </DataTable>
                 {shown.length > 300 && (
                   <p className="border-t border-ink-200 p-3 text-center text-xs text-ink-500">
                     Showing the top 300 of {shown.length}. Export CSV for all of them.
                   </p>
                 )}
-              </div>
+              </>
             )}
           </Card>
         </>
@@ -421,9 +421,9 @@ export function SearchQuestions({
 
 function Stat({ label, value, sub }: { label: string; value: number; sub?: string }) {
   return (
-    <Card className="p-5">
-      <p className="text-sm text-ink-500">{label}</p>
-      <p className="mt-2 text-2xl font-bold text-ink-900">{value.toLocaleString("en-US")}</p>
+    <Card className="p-4 sm:p-5">
+      <p className="text-sm font-medium text-ink-600">{label}</p>
+      <p className="mt-2 text-2xl font-semibold text-ink-900 tabular-nums">{value.toLocaleString("en-US")}</p>
       {sub && <p className="mt-1 text-xs text-ink-500">{sub}</p>}
     </Card>
   );

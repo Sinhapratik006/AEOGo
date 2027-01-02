@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ManageBillingButton } from "@/components/dashboard/website-actions";
-import { Badge, ButtonLink, Card, EmptyState, Notice, PageHeader, Skeleton } from "@/components/ui";
+import { Badge, ButtonLink, Card, EmptyState, Notice, PageHeader, Skeleton, StatusText, type StatusTone } from "@/components/ui";
+import { DataTable } from "@/components/dashboard/kit";
 import { getDb } from "@/db";
 import { agencies, subscriptions, websites } from "@/db/schema";
 import { AGENCY_TIERS } from "@/lib/agency-plans";
@@ -14,9 +15,9 @@ import { requireUser } from "@/lib/server/auth";
 
 export const metadata: Metadata = { title: "Billing" };
 
-const SUBSCRIPTION_STATUS: Record<string, { label: string; tone: "green" | "amber" | "red" | "gray" | "indigo" }> = {
-  active: { label: "Active", tone: "green" },
-  pending: { label: "Pending", tone: "indigo" },
+const SUBSCRIPTION_STATUS: Record<string, { label: string; tone: StatusTone }> = {
+  active: { label: "Active", tone: "active" },
+  pending: { label: "Pending", tone: "amber" },
   past_due: { label: "Past due", tone: "amber" },
   on_hold: { label: "On hold", tone: "red" },
   paused: { label: "Paused", tone: "gray" },
@@ -63,7 +64,7 @@ async function BillingView() {
 
   return (
     <div className="space-y-6">
-      <Card className="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
+      <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-semibold text-ink-900">Payment methods &amp; invoices</h2>
           <p className="mt-1 text-sm text-ink-600">
@@ -93,64 +94,60 @@ async function BillingView() {
           action={<ButtonLink href="/dashboard/websites/new">Add a website</ButtonLink>}
         />
       ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-left text-sm">
-            <thead className="border-b border-ink-200 bg-ink-50 text-xs text-ink-500 uppercase">
-              <tr>
-                <th scope="col" className="px-4 py-3 font-medium">Website</th>
-                <th scope="col" className="px-4 py-3 font-medium">Plan</th>
-                <th scope="col" className="px-4 py-3 font-medium">Status</th>
-                <th scope="col" className="px-4 py-3 font-medium">Price</th>
-                <th scope="col" className="px-4 py-3 font-medium">Renews</th>
+        <DataTable
+          minWidth={640}
+          columns={[
+            { label: "Website" },
+            { label: "Plan" },
+            { label: "Status" },
+            { label: "Price", right: true },
+            { label: "Renews", right: true },
+          ]}
+        >
+          {rows.map((row) => {
+            const product = productInfo(row.productId);
+            const plan = product?.plan;
+            const tier = tierForProductId(row.productId);
+            const status = SUBSCRIPTION_STATUS[row.status] ?? { label: row.status, tone: "gray" as const };
+            return (
+              <tr key={row.id}>
+                <td className="px-5 py-3">
+                  {row.websiteId ? (
+                    <Link href={`/dashboard/websites/${row.websiteId}`} className="font-medium text-aurora-600 hover:underline">
+                      {row.domain}
+                    </Link>
+                  ) : row.agencyName ? (
+                    <Link href="/dashboard/agency" className="font-medium text-aurora-600 hover:underline">
+                      {row.agencyName}
+                    </Link>
+                  ) : (
+                    <span className="text-ink-500">-</span>
+                  )}
+                  {row.isDuplicate && (
+                    <Badge tone="amber" className="ml-2">
+                      Duplicate
+                    </Badge>
+                  )}
+                </td>
+                <td className="px-5 py-3 text-ink-700">
+                  {plan ? PLANS[plan].name : tier ? AGENCY_TIERS[tier].name : "-"}
+                  {product?.interval === "yearly" && <span className="ml-1.5 text-xs text-ink-500">yearly</span>}
+                </td>
+                <td className="px-5 py-3">
+                  <StatusText tone={status.tone}>{status.label}</StatusText>
+                  {row.cancelAtPeriodEnd && <span className="ml-2 text-xs text-ink-500">cancels at period end</span>}
+                </td>
+                <td className="px-5 py-3 text-right text-ink-900 tabular-nums">
+                  {formatMoney(row.recurringAmount, row.currency)}
+                  <span className="text-ink-500">{product?.interval === "yearly" ? "/yr" : "/mo"}</span>
+                </td>
+                <td className="px-5 py-3 text-right text-ink-700 tabular-nums">
+                  {["active", "past_due"].includes(row.status) && !row.cancelAtPeriodEnd ? formatDate(row.nextBillingDate) : "-"}
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-ink-100">
-              {rows.map((row) => {
-                const product = productInfo(row.productId);
-                const plan = product?.plan;
-                const tier = tierForProductId(row.productId);
-                const status = SUBSCRIPTION_STATUS[row.status] ?? { label: row.status, tone: "gray" as const };
-                return (
-                  <tr key={row.id}>
-                    <td className="px-4 py-3">
-                      {row.websiteId ? (
-                        <Link href={`/dashboard/websites/${row.websiteId}`} className="font-medium text-aurora-600 hover:underline">
-                          {row.domain}
-                        </Link>
-                      ) : row.agencyName ? (
-                        <Link href="/dashboard/agency" className="font-medium text-aurora-600 hover:underline">
-                          {row.agencyName}
-                        </Link>
-                      ) : (
-                        <span className="text-ink-500">-</span>
-                      )}
-                      {row.isDuplicate && (
-                        <Badge tone="amber" className="ml-2">
-                          Duplicate
-                        </Badge>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-ink-700">
-                      {plan ? PLANS[plan].name : tier ? AGENCY_TIERS[tier].name : "-"}
-                      {product?.interval === "yearly" && <span className="ml-1.5 text-xs text-ink-500">yearly</span>}
-                    </td>
-                    <td className="px-4 py-3">
-                      <Badge tone={status.tone}>{status.label}</Badge>
-                      {row.cancelAtPeriodEnd && <span className="ml-2 text-xs text-ink-500">cancels at period end</span>}
-                    </td>
-                    <td className="px-4 py-3 text-ink-700">
-                      {formatMoney(row.recurringAmount, row.currency)}
-                      <span className="text-ink-400">{product?.interval === "yearly" ? "/yr" : "/mo"}</span>
-                    </td>
-                    <td className="px-4 py-3 text-ink-700">
-                      {["active", "past_due"].includes(row.status) && !row.cancelAtPeriodEnd ? formatDate(row.nextBillingDate) : "-"}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </Card>
+            );
+          })}
+        </DataTable>
       )}
     </div>
   );

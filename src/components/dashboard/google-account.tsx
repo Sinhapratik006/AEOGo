@@ -32,7 +32,7 @@ export function GoogleAccountCard({
   }
 
   return (
-    <Card className="p-6">
+    <Card className="p-5">
       <h2 className="font-semibold text-ink-900">Google Account</h2>
       {googleLinked ? (
         <>

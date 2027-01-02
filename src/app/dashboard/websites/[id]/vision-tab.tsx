@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CopyButton } from "@/components/dashboard/draft-actions";
 import { VisionForm } from "@/components/dashboard/vision-form";
 import { Badge, Card, Notice, ScoreRing } from "@/components/ui";
+import { DataTable } from "@/components/dashboard/kit";
 import type { Audit, Website } from "@/db/schema";
 import { ENGINE_LABEL } from "@/lib/aeo/ai-provider";
 import { sameVision, visionMatch, type Match, type VisionCheck } from "@/lib/aeo/brand-vision";
@@ -43,29 +44,25 @@ function Result({ check, shownFixes }: { check: VisionCheck; shownFixes: number 
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-ink-900">Your vision, point by point</h2>
-        <Card className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-left text-sm">
-            <thead className="border-b border-ink-200 bg-ink-50 text-xs text-ink-500 uppercase">
-              <tr>
-                <th scope="col" className="px-4 py-3 font-medium">You want to be known for</th>
-                <th scope="col" className="px-4 py-3 font-medium">AI says it</th>
-                <th scope="col" className="px-4 py-3 font-medium">Your website says it</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-ink-100">
-              {check.points.map((p) => (
-                <tr key={p.point}>
-                  <td className="px-4 py-3">
-                    <p className="font-medium text-ink-900">{p.point}</p>
-                    <p className="mt-0.5 text-ink-600">{p.note}</p>
-                  </td>
-                  <td className="px-4 py-3 align-top"><Badge tone={MATCH[p.ai].tone}>{MATCH[p.ai].label}</Badge></td>
-                  <td className="px-4 py-3 align-top"><Badge tone={MATCH[p.site].tone}>{MATCH[p.site].label}</Badge></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
+        <DataTable
+          minWidth={560}
+          columns={[
+            { label: "You want to be known for" },
+            { label: "AI says it" },
+            { label: "Your website says it" },
+          ]}
+        >
+          {check.points.map((p) => (
+            <tr key={p.point}>
+              <td className="px-5 py-3">
+                <p className="font-medium text-ink-900">{p.point}</p>
+                <p className="mt-0.5 text-ink-600">{p.note}</p>
+              </td>
+              <td className="px-5 py-3 align-top"><Badge tone={MATCH[p.ai].tone}>{MATCH[p.ai].label}</Badge></td>
+              <td className="px-5 py-3 align-top"><Badge tone={MATCH[p.site].tone}>{MATCH[p.site].label}</Badge></td>
+            </tr>
+          ))}
+        </DataTable>
       </section>
 
       {check.mistakes.length > 0 && (

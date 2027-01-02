@@ -15,7 +15,7 @@ export function GithubLink({ site, isAdmin, about }: { site: Website; isAdmin: b
         ? `Checking every push to ${site.repoName}. Manage commit checks and see recent commits in the GitHub section.`
         : "Connect your repo in the GitHub section to check your live site after every push.";
   return (
-    <Card className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+    <Card className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
       <p className="text-sm text-ink-700">{text}</p>
       <Link href={`/dashboard/github?site=${site.id}`} className="shrink-0 text-sm font-semibold text-aurora-600 hover:underline">
         Open GitHub →

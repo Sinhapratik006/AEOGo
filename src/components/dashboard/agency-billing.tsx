@@ -41,7 +41,7 @@ export function AgencyPlanForm({ initialName, initialTier }: { initialName: stri
   }
 
   return (
-    <Card className="p-6">
+    <Card className="p-5">
       <form onSubmit={submit} className="space-y-6">
         <Field id="agency-name" label="Agency name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} className="max-w-md" />
         <fieldset>

@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { api, ApiError, errorMessage } from "@/lib/client/api";
 import { Field, FormError, Spinner } from "../form";
 import { buttonClasses, cn } from "../ui";
+import { Icon } from "./icons";
 
 /** One inbox message. Opening an unread message marks it read. */
 export function InboxItem({
@@ -14,7 +15,6 @@ export function InboxItem({
   sender,
   sentAt,
   unread: initiallyUnread,
-  index,
 }: {
   id: string;
   subject: string;
@@ -22,7 +22,6 @@ export function InboxItem({
   sender: string;
   sentAt: string;
   unread: boolean;
-  index: number;
 }) {
   const router = useRouter();
   const [unread, setUnread] = useState(initiallyUnread);
@@ -39,8 +38,7 @@ export function InboxItem({
   return (
     <details
       onToggle={onToggle}
-      className="group animate-fade-up px-5 py-4 transition-colors open:bg-aurora-50/30 hover:bg-ink-50 [&_summary::-webkit-details-marker]:hidden"
-      style={{ animationDelay: `${Math.min(index, 10) * 50}ms` }}
+      className="group px-5 py-4 transition-colors open:bg-aurora-50/30 hover:bg-ink-50 [&_summary::-webkit-details-marker]:hidden"
     >
       <summary className="flex cursor-pointer list-none items-start gap-3">
         <span
@@ -63,12 +61,11 @@ export function InboxItem({
         </div>
         <span
           aria-hidden="true"
-          className="mt-0.5 text-ink-400 transition duration-300 group-open:rotate-90 group-open:text-aurora-600"
-        >
-          ›
+          className="mt-0.5 text-ink-500 transition-transform group-open:rotate-90">
+          <Icon name="chevron" className="h-4 w-4" />
         </span>
       </summary>
-      <div className="mt-3 animate-fade-up pl-5 text-sm leading-relaxed whitespace-pre-wrap text-ink-800">{body}</div>
+      <div className="mt-3 pl-5 text-sm leading-relaxed whitespace-pre-wrap text-ink-800">{body}</div>
     </details>
   );
 }
@@ -145,7 +142,7 @@ export function ComposeMessageForm({ recipients }: { recipients: Array<{ email: 
       </fieldset>
 
       {to === "one" && (
-        <div className="animate-fade-up">
+        <div>
           <Field
             id="email"
             name="email"
@@ -221,7 +218,7 @@ export function ComposeMessageForm({ recipients }: { recipients: Array<{ email: 
           {pending && <Spinner />} {to === "all" ? "Send to everyone" : "Send message"}
         </button>
         {sent && (
-          <span role="status" className="animate-fade-up text-sm text-emerald-600">
+          <span role="status" className="text-sm text-emerald-600">
             {sent}
           </span>
         )}
@@ -339,7 +336,7 @@ export function FreeAuditMessageForm({ initial }: { initial: { enabled: boolean;
           {pending === "test" && <Spinner />} Send me a test
         </button>
         {status && (
-          <span role="status" className="animate-fade-up text-sm text-emerald-600">
+          <span role="status" className="text-sm text-emerald-600">
             {status}
           </span>
         )}

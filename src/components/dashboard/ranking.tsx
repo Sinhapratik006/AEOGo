@@ -45,7 +45,7 @@ export function ScoreTrends({ history }: { history: TrendAudit[] }) {
       </p>
       <details className="text-sm">
         <summary className="cursor-pointer text-ink-500 hover:text-ink-700">Show as a table</summary>
-        <Card className="mt-2 overflow-x-auto">
+        <Card className="relative mt-2 overflow-x-auto">
           <table className="w-full min-w-[480px] text-left text-sm">
             <thead className="border-b border-ink-200 bg-ink-50 text-xs text-ink-500">
               <tr>
@@ -78,7 +78,7 @@ export function ScoreTrends({ history }: { history: TrendAudit[] }) {
 export function GooglePositions({ moves }: { moves: KeywordMove[] }) {
   return (
     <>
-      <Card className="overflow-x-auto">
+      <Card className="relative overflow-x-auto">
         <table className="w-full text-left sm:min-w-[560px] text-sm">
           <thead className="border-b border-ink-200 bg-ink-50 text-xs text-ink-500">
             <tr>

@@ -10,6 +10,7 @@ import { api } from "@/lib/client/api";
 import type { AuditSchedule } from "@/lib/constants";
 import { formatDate } from "@/lib/format";
 import { Badge, buttonClasses, Card, cn, ScoreChange } from "../ui";
+import { ActionMenu } from "./action-menu";
 import { AddClientForm, ClientScheduleSelect } from "./agency-clients";
 import { copyToClipboard } from "./draft-actions";
 import { Sparkline } from "./trend-chart";
@@ -47,7 +48,7 @@ type Sort = keyof typeof SORTS;
 const PAGE = 50;
 const CONTROL = "rounded-lg bg-surface px-3 py-2 text-sm text-ink-900 ring-1 ring-ink-300 ring-inset focus:ring-2 focus:ring-aurora-600 focus:outline-none";
 /** One line per client where there's room; stacked on smaller screens. Each line is its own grid, so only the name may flex. */
-const ROW = "xl:grid xl:grid-cols-[minmax(0,1fr)_10.5rem_repeat(3,3.75rem)_9.5rem_12.5rem] xl:items-center xl:gap-3";
+const ROW = "xl:grid xl:grid-cols-[minmax(0,1fr)_10.5rem_repeat(3,3.75rem)_9.5rem_17rem] xl:items-center xl:gap-3";
 
 const latest = (points: Point[]) => points.at(-1)?.value ?? null;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -85,7 +86,8 @@ export function AgencyOverview({
   const sort = pick<Sort>("sort", SORTS, "name");
   const search = params.get("q") ?? "";
   function set(key: string, value: string, fallback: string) {
-    const next = new URLSearchParams(params);
+    // Read the address itself: two quick changes would otherwise both start from the same old params.
+    const next = new URLSearchParams(window.location.search);
     if (value === fallback) next.delete(key);
     else next.set(key, value);
     window.history.replaceState(null, "", `?${next}`);
@@ -127,7 +129,7 @@ export function AgencyOverview({
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Tile label="Clients" value={limit === null ? String(clients.length) : `${clients.length} of ${limit}`}>
           {auditing > 0 ? `${plural(auditing, "audit")} in progress` : "No audits running"}
         </Tile>
@@ -231,11 +233,11 @@ export function AgencyOverview({
                 aria-pressed={filter === f}
                 onClick={() => set("show", f, "all")}
                 className={cn(
-                  "rounded-full px-3 py-1.5 text-sm font-medium ring-1 ring-inset",
-                  filter === f ? "bg-aurora-100 text-aurora-800 ring-aurora-300" : "text-ink-600 ring-ink-200 hover:bg-ink-100",
+                  "rounded-lg px-3 py-1.5 text-sm font-medium transition-colors",
+                  filter === f ? "bg-ink-200 text-ink-900" : "text-ink-600 hover:bg-ink-100 hover:text-ink-900",
                 )}
               >
-                {FILTERS[f]} <span className="tabular-nums opacity-70">{count(f)}</span>
+                {FILTERS[f]} <span className={cn("tabular-nums", filter === f ? "text-ink-700" : "text-ink-500")}>{count(f)}</span>
               </button>
             ))}
           </div>
@@ -270,7 +272,7 @@ export function AgencyOverview({
           </Card>
         ) : (
           <Card>
-            <div aria-hidden="true" className={cn(ROW, "hidden border-b border-ink-200 bg-ink-50 px-4 py-3 text-xs font-medium text-ink-500 first:rounded-t-xl")}>
+            <div aria-hidden="true" className={cn(ROW, "hidden border-b border-ink-200 bg-ink-50 px-5 py-2.5 text-xs font-medium text-ink-500 first:rounded-t-xl")}>
               <span>Client</span>
               <span>AI visibility</span>
               <span>AEO</span>
@@ -309,9 +311,9 @@ function Options({ of }: { of: Record<string, string> }) {
 
 function Tile({ label, value, children }: { label: string; value: ReactNode; children: ReactNode }) {
   return (
-    <Card className="p-4 lg:p-5">
-      <p className="text-sm text-ink-500">{label}</p>
-      <p className="mt-1.5 text-2xl font-semibold text-ink-900">{value}</p>
+    <Card className="p-4 sm:p-5">
+      <p className="text-sm font-medium text-ink-600">{label}</p>
+      <p className="mt-2 text-2xl font-semibold text-ink-900 tabular-nums">{value}</p>
       <p className="mt-1 text-xs text-ink-500">{children}</p>
     </Card>
   );
@@ -343,7 +345,7 @@ function ClientItem({
   showReasons: boolean;
 }) {
   return (
-    <li className={cn(ROW, "space-y-4 px-4 py-4 xl:space-y-0 xl:py-3")}>
+    <li className={cn(ROW, "space-y-4 px-5 py-4 xl:space-y-0 xl:py-3")}>
       <div className="min-w-0">
         <Link href={`/dashboard/websites/${c.id}?tab=progress`} className="block truncate font-medium text-aurora-600 hover:underline">
           {c.name}
@@ -376,14 +378,16 @@ function ClientItem({
         <ClientScheduleSelect websiteId={c.id} domain={c.domain} schedule={c.schedule} />
         <p className="text-xs text-ink-500 xl:mt-1 xl:text-balance">{c.auditTimes}</p>
       </div>
-      <div className="relative flex flex-wrap items-start gap-2">
+      <div className="relative flex flex-wrap items-center gap-2 xl:justify-end">
         {running && (
           <>
             {c.auditing ? <Badge tone="indigo" className="my-1">{c.auditing}</Badge> : <RunAuditButton websiteId={c.id} compact />}
             {c.lastAuditAt !== null && <ReportLinkButton websiteId={c.id} />}
           </>
         )}
-        <RemoveWebsiteButton websiteId={c.id} isClient listedAs={c.name} />
+        <ActionMenu label={`More actions for ${c.name}`}>
+          <RemoveWebsiteButton websiteId={c.id} isClient listedAs={c.name} />
+        </ActionMenu>
       </div>
     </li>
   );

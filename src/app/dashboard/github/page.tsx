@@ -11,6 +11,7 @@ import {
   RepoPicker,
 } from "@/components/dashboard/github-actions";
 import { AutoRefresh } from "@/components/dashboard/auto-refresh";
+import { SitePicker } from "@/components/dashboard/site-picker";
 import { RepoConnection } from "@/components/dashboard/repo-connection";
 import { Spinner } from "@/components/form";
 import { Badge, buttonClasses, Card, cn, EmptyState, Notice, PageHeader, Skeleton } from "@/components/ui";
@@ -145,23 +146,7 @@ async function GithubSection({ searchParams }: Pick<PageProps<"/dashboard/github
         <EmptyState title="No websites yet" description="Add a website first, then connect its repository here." />
       ) : (
         <>
-          {sites.length > 1 && (
-            <nav aria-label="Website" className="flex flex-wrap gap-2">
-              {sites.map((s) => (
-                <Link
-                  key={s.id}
-                  href={`${GITHUB_SECTION}?site=${s.id}`}
-                  aria-current={s.id === site.id ? "page" : undefined}
-                  className={cn(
-                    "rounded-full px-3 py-1.5 text-sm font-medium ring-1 ring-inset",
-                    s.id === site.id ? "bg-aurora-50 text-aurora-700 ring-aurora-200" : "text-ink-600 ring-ink-200 hover:bg-ink-100",
-                  )}
-                >
-                  {s.domain}
-                </Link>
-              ))}
-            </nav>
-          )}
+          <SitePicker sites={sites.map(({ id, domain }) => ({ id, domain }))} current={site.id} basePath={GITHUB_SECTION} />
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-lg font-semibold text-ink-900">{site.domain}</h2>
             <Badge tone="gray">{site.agencyId ? "Agency client" : PLANS[site.plan].name}</Badge>
@@ -218,7 +203,7 @@ function AccountCard({
 }) {
   const connect = `/api/github/connect${siteId ? `?website=${siteId}` : ""}`;
   return (
-    <Card className="p-6">
+    <Card className="p-5">
       <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-4">
           <GithubMark className="h-8 w-8" />

@@ -1,7 +1,8 @@
 import { and, asc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { ReportEmailsToggle } from "@/components/dashboard/report-emails-toggle";
-import { Card, EmptyState, Notice, ScoreChange as Change, SeverityBadge } from "@/components/ui";
+import { Card, EmptyState, Notice, ScoreChange as Change } from "@/components/ui";
+import { DataTable, SeverityLabel } from "@/components/dashboard/kit";
 import { getDb } from "@/db";
 import { audits, type Audit, type Website } from "@/db/schema";
 import {
@@ -20,7 +21,7 @@ import { RankingTrends } from "./ranking-trends";
 const MAX_URLS = 5;
 
 function Delta({ before, after }: Pick<ScoreChange, "before" | "after">) {
-  if (before === null || after === null) return <span className="text-ink-400">-</span>;
+  if (before === null || after === null) return <span className="text-ink-500">-</span>;
   return <Change change={after - before} />;
 }
 
@@ -37,7 +38,7 @@ function IssueChanges({ title, changes, empty }: { title: string; changes: Issue
           {changes.map((c) => (
             <li key={c.code}>
               <div className="flex flex-wrap items-center gap-2">
-                <SeverityBadge severity={c.severity} />
+                <SeverityLabel severity={c.severity} />
                 <span className="font-medium text-ink-800">{c.title}</span>
                 <span className="text-ink-500">
                   {c.urls.length ? `${c.urls.length} page${c.urls.length === 1 ? "" : "s"}` : "site-wide"}
@@ -146,28 +147,24 @@ export async function ProgressTab({ site, audit, previous }: { site: Website; au
 
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-ink-900">Score changes</h2>
-        <Card className="overflow-x-auto">
-          <table className="w-full min-w-[480px] text-left text-sm">
-            <thead className="border-b border-ink-200 bg-ink-50 text-xs text-ink-500 uppercase">
-              <tr>
-                <th scope="col" className="px-4 py-3 font-medium">Score</th>
-                <th scope="col" className="px-4 py-3 font-medium">Now</th>
-                <th scope="col" className="px-4 py-3 font-medium">Since last audit ({formatDate(previous.finishedAt)})</th>
-                <th scope="col" className="px-4 py-3 font-medium">Since you started ({formatDate(start.finishedAt)})</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-ink-100">
-              {report.scores.map((s, i) => (
-                <tr key={s.label}>
-                  <th scope="row" className="px-4 py-3 font-medium text-ink-700">{s.label}</th>
-                  <td className="px-4 py-3 font-semibold text-ink-900">{s.after ?? "-"}</td>
-                  <td className="px-4 py-3"><Delta before={s.before} after={s.after} /></td>
-                  <td className="px-4 py-3"><Delta before={sinceStart[i].before} after={sinceStart[i].after} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
+        <DataTable
+          minWidth={560}
+          columns={[
+            { label: "Score" },
+            { label: "Now", right: true },
+            { label: <>Since last audit ({formatDate(previous.finishedAt)})</>, right: true },
+            { label: <>Since you started ({formatDate(start.finishedAt)})</>, right: true },
+          ]}
+        >
+          {report.scores.map((s, i) => (
+            <tr key={s.label}>
+              <th scope="row" className="px-5 py-3 font-medium text-ink-700">{s.label}</th>
+              <td className="px-5 py-3 text-right font-semibold text-ink-900 tabular-nums">{s.after ?? "-"}</td>
+              <td className="px-5 py-3 text-right tabular-nums"><Delta before={s.before} after={s.after} /></td>
+              <td className="px-5 py-3 text-right tabular-nums"><Delta before={sinceStart[i].before} after={sinceStart[i].after} /></td>
+            </tr>
+          ))}
+        </DataTable>
         <p className="text-xs text-ink-500">A dash means the two audits were scored differently, so the change wouldn&apos;t be meaningful.</p>
       </section>
 

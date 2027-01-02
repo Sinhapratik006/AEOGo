@@ -26,14 +26,6 @@ interface ProgressData {
 
 const POLL_INTERVAL_MS = 3000;
 
-const STATUS_TONE: Record<string, string> = {
-  queued: "indigo",
-  running: "indigo",
-  completed: "green",
-  failed: "red",
-  cancelled: "gray",
-};
-
 function initialData(props: AuditProgressProps): ProgressData {
   return {
     status: props.initialStatus,
@@ -108,17 +100,16 @@ export function AuditProgress({
   const maxPages = data.maxPages;
   const done =
     status === "completed" || status === "failed" || status === "cancelled";
-  const tone = STATUS_TONE[status] ?? "slate";
 
   return (
     <Card className="overflow-hidden">
-      <div className="h-1.5 w-full overflow-hidden bg-ink-100">
+      <div className="h-1 w-full overflow-hidden bg-ink-100">
         <div
           className="h-full bg-accent transition-all duration-500 ease-out"
           style={{ width: `${Math.min(100, percentage)}%` }}
         />
       </div>
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between p-5">
+      <div className="flex items-start justify-between gap-4 p-5">
         <div className="flex flex-col gap-0.5">
           <div className="flex items-center gap-2">
             <span className="font-semibold text-ink-900">
@@ -127,17 +118,6 @@ export function AuditProgress({
                 : status === "running"
                   ? "Audit in progress"
                   : status.charAt(0).toUpperCase() + status.slice(1)}
-            </span>
-            <span
-              className={
-                tone === "green"
-                  ? "text-xs font-medium rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 px-1.5 py-0.5"
-                  : tone === "red"
-                    ? "text-xs font-medium rounded-full bg-rose-100 text-rose-800 border border-rose-200 px-1.5 py-0.5"
-                    : "text-xs font-medium rounded-full bg-ink-100 text-ink-600 border border-ink-200 px-1.5 py-0.5"
-              }
-            >
-              {status}
             </span>
             {done && data.finishedAt && data.startedAt && (
               <span className="text-xs text-ink-500">
@@ -152,8 +132,8 @@ export function AuditProgress({
             </p>
           )}
         </div>
-        <div className="text-right hidden sm:block">
-          <span className="text-lg font-bold text-ink-900">{percentage}%</span>
+        <div className="shrink-0 text-right tabular-nums">
+          <span className="text-lg font-semibold text-ink-900">{percentage}%</span>
           {elapsedText && !done && <p className="text-xs text-ink-500 mt-0.5">{elapsedText}</p>}
         </div>
       </div>

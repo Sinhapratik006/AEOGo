@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cache, Suspense } from "react";
 import { LogoutButton } from "@/components/dashboard/logout-button";
-import { DASHBOARD_LINKS } from "@/components/dashboard/links";
+import { Icon } from "@/components/dashboard/icons";
+import { navGroups } from "@/components/dashboard/links";
 import { NavLinks } from "@/components/dashboard/nav-links";
 import { Logo, Skeleton } from "@/components/ui";
 import { AGENCY_TIER_IDS } from "@/lib/constants";
@@ -20,20 +21,29 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+/** The same links in the same places as NavLinks, until the user's data has loaded. */
 function StaticNavLinks({ vertical = false }: { vertical?: boolean }) {
-  return (
-    <>
-      {DASHBOARD_LINKS.map((link) => (
-        <Link
-          key={link.href}
-          href={link.href}
-          className={`${vertical ? "block w-full " : ""}shrink-0 rounded-md px-3 py-2 text-sm font-medium text-ink-600 hover:bg-ink-100`}
-        >
-          {link.label}
-        </Link>
-      ))}
-    </>
-  );
+  return navGroups().map((group) => {
+    const links = group.links.map((link) => (
+      <Link
+        key={link.href}
+        href={link.href}
+        className="flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-ink-600 hover:bg-ink-100"
+      >
+        <Icon name={link.icon} className="text-ink-500" />
+        {link.label}
+      </Link>
+    ));
+    if (!vertical) return links;
+    return (
+      <div key={group.label} className="space-y-0.5">
+        <p aria-hidden="true" className="px-3 pb-1.5 text-xs font-medium text-ink-500">
+          {group.label}
+        </p>
+        {links}
+      </div>
+    );
+  });
 }
 
 /** Fetches per-user nav data (unread count, admin flag) so the nav can render badges. */
@@ -69,15 +79,15 @@ async function UserMenu() {
 export default function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
   return (
     <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-30 border-b border-ink-200/70 bg-canvas/70 backdrop-blur-xl">
-        <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-ink-200/70 bg-canvas">
+        <div className="flex h-14 items-center justify-between gap-4 px-4 sm:px-6">
           <Logo href="/dashboard" />
           <Suspense fallback={<Skeleton className="h-8 w-40" />}>
             <UserMenu />
           </Suspense>
         </div>
         {/* Below lg there's no room for the sidebar: the menu becomes a scrollable row. */}
-        <nav aria-label="Dashboard" className="flex gap-1 overflow-x-auto border-t border-ink-100 px-2 py-1 lg:hidden">
+        <nav aria-label="Dashboard" className="relative flex gap-1 overflow-x-auto border-t border-ink-100 px-2 py-1.5 lg:hidden">
           <Suspense fallback={<StaticNavLinks />}>
             <NavLinksWithCounts />
           </Suspense>
@@ -85,7 +95,7 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
       </header>
       <div className="flex flex-1">
         <aside className="hidden w-60 shrink-0 border-r border-ink-200/70 lg:block">
-          <nav aria-label="Dashboard" className="sticky top-16 flex max-h-[calc(100vh-4rem)] flex-col gap-1 overflow-y-auto p-4">
+          <nav aria-label="Dashboard" className="sticky top-14 flex max-h-[calc(100vh-3.5rem)] flex-col gap-6 overflow-y-auto px-3 py-5">
             <Suspense fallback={<StaticNavLinks vertical />}>
               <NavLinksWithCounts vertical />
             </Suspense>

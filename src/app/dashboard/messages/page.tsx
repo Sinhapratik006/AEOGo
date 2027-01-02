@@ -42,11 +42,10 @@ async function Inbox() {
         <EmptyState title="No messages yet" description="When the CrawlSite.si team sends you a message, it'll show up here." />
       ) : (
         <Card className="divide-y divide-ink-100 overflow-hidden">
-          {items.map((m, index) => (
+          {items.map((m) => (
             <InboxItem
               key={m.id}
               id={m.id}
-              index={index}
               subject={m.subject}
               body={m.body}
               sender={m.senderName ?? "CrawlSite.si team"}

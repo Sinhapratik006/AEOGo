@@ -74,8 +74,8 @@ export function RunAuditButton({
   const router = useRouter();
   if (nextAvailable) {
     return (
-      <div className="flex flex-col items-end">
-        <button type="button" disabled className={buttonClasses("primary")}>
+      <div className="flex flex-col items-start lg:items-end">
+        <button type="button" disabled className={buttonClasses("primary", "sm")}>
           Run audit now
         </button>
         <span className="mt-1 text-xs text-ink-500">On-demand audit used. Next one available {nextAvailable}.</span>
@@ -179,7 +179,7 @@ export function RemoveWebsiteButton({
   const router = useRouter();
   return (
     <ActionButton
-      variant="ghost"
+      variant="danger"
       confirmText={
         isClient
           ? `Remove ${listedAs ?? "this client"} and its audit history? This can't be undone, and its report link stops working. Credits for work that hasn't started are returned.`

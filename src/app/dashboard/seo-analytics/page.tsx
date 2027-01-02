@@ -1,6 +1,5 @@
 import { and, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { ExportFixesBar, FixCollectorProvider } from "@/components/dashboard/fix-collector";
 import { SearchQuestions, type SearchConsoleState } from "@/components/dashboard/search-questions";
@@ -12,7 +11,8 @@ import {
   PageFixes,
   TopTable,
 } from "@/components/dashboard/seo-analytics";
-import { Badge, ButtonLink, Card, cn, EmptyState, Notice, PageHeader, Skeleton } from "@/components/ui";
+import { SitePicker } from "@/components/dashboard/site-picker";
+import { Badge, ButtonLink, Card, EmptyState, Notice, PageHeader, Skeleton } from "@/components/ui";
 import { getDb } from "@/db";
 import { audits, pages, websites } from "@/db/schema";
 import { aiEnabled } from "@/lib/aeo/ai-provider";
@@ -68,7 +68,14 @@ async function SeoAnalytics({ searchParams }: Pick<PageProps<"/dashboard/seo-ana
   const site =
     sites.find((s) => s.id === one(params.site)) ?? sites.find((s) => canUseSeoAnalytics(s.plan, user.isAdmin)) ?? sites[0];
   const days: QueryDays = QUERY_DAYS.find((d) => String(d) === one(params.gsc_days)) ?? 28;
-  const picker = <SitePicker sites={sites} current={site.id} days={days} />;
+  const picker = (
+    <SitePicker
+      sites={sites.map(({ id, domain }) => ({ id, domain }))}
+      current={site.id}
+      basePath="/dashboard/seo-analytics"
+      query={`&gsc_days=${days}`}
+    />
+  );
   if (!canUseSeoAnalytics(site.plan, user.isAdmin)) {
     return (
       <div className="space-y-6">
@@ -212,27 +219,6 @@ async function SeoAnalytics({ searchParams }: Pick<PageProps<"/dashboard/seo-ana
         </Card>
       </div>
     </FixCollectorProvider>
-  );
-}
-
-function SitePicker({ sites, current, days }: { sites: Array<{ id: string; domain: string }>; current: string; days: number }) {
-  if (sites.length < 2) return null;
-  return (
-    <nav aria-label="Website" className="flex flex-wrap gap-2">
-      {sites.map((s) => (
-        <Link
-          key={s.id}
-          href={`/dashboard/seo-analytics?site=${s.id}&gsc_days=${days}`}
-          aria-current={s.id === current ? "page" : undefined}
-          className={cn(
-            "rounded-full px-3 py-1.5 text-sm font-medium ring-1 ring-inset",
-            s.id === current ? "bg-aurora-50 text-aurora-700 ring-aurora-200" : "text-ink-600 ring-ink-200 hover:bg-ink-100",
-          )}
-        >
-          {s.domain}
-        </Link>
-      ))}
-    </nav>
   );
 }
 

@@ -90,7 +90,26 @@ export function Badge({ tone = "gray", children, className }: { tone?: Tone; chi
   );
 }
 
-const STATUS_LABELS: Record<WebsiteStatus, { label: string; tone: Tone }> = {
+export type StatusTone = "active" | "amber" | "red" | "gray";
+const STATUS_TONES: Record<StatusTone, { dot: string; text: string }> = {
+  active: { dot: "bg-green-700", text: "text-green-700" },
+  amber: { dot: "bg-amber-600", text: "text-amber-700" },
+  red: { dot: "bg-rose-500", text: "text-rose-700" },
+  gray: { dot: "bg-ink-500", text: "text-ink-600" },
+};
+
+/** A status as a colored dot and its name. */
+export function StatusText({ tone, children }: { tone: StatusTone; children: ReactNode }) {
+  const { dot, text } = STATUS_TONES[tone];
+  return (
+    <span className={cn("inline-flex shrink-0 items-center gap-2 text-sm font-medium whitespace-nowrap", text)}>
+      <span aria-hidden="true" className={cn("h-2 w-2 rounded-full", dot)} />
+      {children}
+    </span>
+  );
+}
+
+const STATUS_LABELS: Record<WebsiteStatus, { label: string; tone: StatusTone }> = {
   pending_payment: { label: "Awaiting payment", tone: "amber" },
   active: { label: "Active", tone: "active" },
   past_due: { label: "Payment overdue", tone: "amber" },
@@ -102,8 +121,8 @@ const STATUS_LABELS: Record<WebsiteStatus, { label: string; tone: Tone }> = {
 };
 
 export function StatusBadge({ status }: { status: WebsiteStatus }) {
-  const { label, tone } = STATUS_LABELS[status] ?? { label: status, tone: "gray" as Tone };
-  return <Badge tone={tone}>{label}</Badge>;
+  const { label, tone } = STATUS_LABELS[status] ?? { label: status, tone: "gray" as const };
+  return <StatusText tone={tone}>{label}</StatusText>;
 }
 
 export function SeverityBadge({ severity }: { severity: Severity }) {
@@ -169,12 +188,12 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0">
-        <h1 className="text-2xl font-bold tracking-tight text-ink-900">{title}</h1>
-        {description && <p className="mt-1 text-sm text-ink-600">{description}</p>}
+        <h1 className="text-2xl font-semibold tracking-tight text-ink-900">{title}</h1>
+        {description && <p className="mt-1 max-w-3xl text-sm text-ink-600">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

@@ -5,13 +5,12 @@ import { notFound, redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { ClientName, ClientScheduleSelect } from "@/components/dashboard/agency-clients";
+import { ActionMenu } from "@/components/dashboard/action-menu";
 import { ClientSwitcher } from "@/components/dashboard/agency-overview";
 import { AutoRefresh, PendingPaymentSync } from "@/components/dashboard/auto-refresh";
 import {
   CancelPlanButton,
-  CheckoutButton,
   ExportLink,
-  ManageBillingButton,
   RemoveWebsiteButton,
   RunAuditButton,
 } from "@/components/dashboard/website-actions";
@@ -38,22 +37,44 @@ import { AuditProgress } from "@/components/dashboard/audit-progress";
 
 export const metadata: Metadata = { title: "Website" };
 
-const TABS = [
-  { id: "growth", label: "Growth plan" },
-  { id: "keywords", label: "Keywords" },
-  { id: "vision", label: "How AI sees you" },
-  { id: "visibility", label: "Real visibility" },
-  { id: "progress", label: "Progress" },
-  { id: "timeline", label: "Commits & fixes" },
-  { id: "tracking", label: "Questions & competitors" },
-  { id: "aeo", label: "AEO" },
-  { id: "seo", label: "SEO" },
-  { id: "geo", label: "GEO" },
-  { id: "fixes", label: "All fixes" },
-  { id: "pages", label: "Pages" },
-  { id: "history", label: "History" },
+/** The report's sections. Every one keeps its own address (?tab=id). */
+const TAB_GROUPS = [
+  {
+    label: "Plan",
+    tabs: [
+      { id: "growth", label: "Growth plan" },
+      { id: "keywords", label: "Keywords" },
+      { id: "fixes", label: "All fixes" },
+    ],
+  },
+  {
+    label: "AI visibility",
+    tabs: [
+      { id: "visibility", label: "Real visibility" },
+      { id: "vision", label: "How AI sees you" },
+      { id: "tracking", label: "Questions & competitors" },
+    ],
+  },
+  {
+    label: "Site checks",
+    tabs: [
+      { id: "aeo", label: "AEO" },
+      { id: "seo", label: "SEO" },
+      { id: "geo", label: "GEO" },
+      { id: "pages", label: "Pages" },
+    ],
+  },
+  {
+    label: "Activity",
+    tabs: [
+      { id: "progress", label: "Progress" },
+      { id: "timeline", label: "Commits & fixes" },
+      { id: "history", label: "History" },
+    ],
+  },
 ] as const;
-type TabId = (typeof TABS)[number]["id"];
+type TabId = (typeof TAB_GROUPS)[number]["tabs"][number]["id"];
+const TAB_IDS: readonly string[] = TAB_GROUPS.flatMap((g) => g.tabs.map((t) => t.id));
 
 export default function WebsitePage({ params, searchParams }: PageProps<"/dashboard/websites/[id]">) {
   return (
@@ -67,9 +88,9 @@ function WebsiteSkeleton() {
   return (
     <div className="space-y-6">
       <Skeleton className="h-10 w-72" />
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-28" />
+          <Skeleton key={i} className="h-36" />
         ))}
       </div>
       <Skeleton className="h-96" />
@@ -92,47 +113,97 @@ function HeaderActions({
   /** Domain of the website whose subscription this one shares, if any. */
   sharedFrom?: string;
 }) {
+  const exportLink = latestCompleted && <ExportLink auditId={latestCompleted.id} />;
+  // Phones don't have room for every button in one row, so the export moves into the menu there.
+  const exportButton = exportLink && <span className="max-sm:hidden">{exportLink}</span>;
+  const exportMenuItem = exportLink && <span className="sm:hidden">{exportLink}</span>;
   if (site.agencyId) {
     return (
       <>
+        {exportButton}
         {isAutomationStatus(site.status) && <RunAuditButton websiteId={site.id} disabled={Boolean(openAudit)} cost={CREDIT_COSTS.audit} />}
-        {latestCompleted && <ExportLink auditId={latestCompleted.id} />}
-        <RemoveWebsiteButton websiteId={site.id} isClient />
+        <ActionMenu label="More actions">
+          {exportMenuItem}
+          <RemoveWebsiteButton websiteId={site.id} isClient />
+        </ActionMenu>
       </>
     );
   }
   if (isAutomationStatus(site.status)) {
     return (
       <>
+        {exportButton}
         <RunAuditButton websiteId={site.id} disabled={Boolean(openAudit)} nextAvailable={openAudit ? undefined : nextManualAudit} />
-        {latestCompleted && <ExportLink auditId={latestCompleted.id} />}
-        {!site.cancelAtPeriodEnd && site.plan !== "free" && <CancelPlanButton websiteId={site.id} sharedFrom={sharedFrom} />}
-      <RemoveWebsiteButton websiteId={site.id} />
+        <ActionMenu label="More actions">
+          {exportMenuItem}
+          {!site.cancelAtPeriodEnd && site.plan !== "free" && <CancelPlanButton websiteId={site.id} sharedFrom={sharedFrom} />}
+          <RemoveWebsiteButton websiteId={site.id} />
+        </ActionMenu>
       </>
     );
   }
-  if (site.status === "on_hold" || site.status === "paused") return <ManageBillingButton />;
+  // StatusBanner has the checkout and billing buttons for every other status.
   if (CHECKOUT_ALLOWED_STATUSES.includes(site.status)) {
     return (
-      <>
-        <CheckoutButton
-          websiteId={site.id}
-          label={site.status === "cancelled" || site.status === "expired" ? "Resubscribe" : "Complete checkout"}
-        />
+      <ActionMenu label="More actions">
         <RemoveWebsiteButton websiteId={site.id} />
-      </>
+      </ActionMenu>
     );
   }
   return null;
 }
 
-function StatCard({ label, children, sub }: { label: string; children: ReactNode; sub?: ReactNode }) {
+function Fact({ label, children, sub }: { label: string; children: ReactNode; sub?: ReactNode }) {
   return (
-    <Card className="p-5">
-      <p className="text-sm text-ink-500">{label}</p>
-      <div className="mt-2 text-2xl font-bold text-ink-900">{children}</div>
-      {sub && <div className="mt-1 text-xs text-ink-500">{sub}</div>}
-    </Card>
+    <div className="px-5 py-4">
+      <dt className="text-xs text-ink-500">{label}</dt>
+      <dd className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <span className="font-medium text-ink-900">{children}</span>
+        {sub && <span className="text-ink-500">{sub}</span>}
+      </dd>
+    </div>
+  );
+}
+
+/** Two rows: the groups, then the sections of the open one. */
+function ReportNav({ websiteId, tab }: { websiteId: string; tab: TabId }) {
+  const group = TAB_GROUPS.find((g) => g.tabs.some((t) => t.id === tab)) ?? TAB_GROUPS[0];
+  const href = (id: TabId) => `/dashboard/websites/${websiteId}?tab=${id}`;
+  return (
+    <nav aria-label="Report sections">
+      <div className="flex gap-5 overflow-x-auto border-b border-ink-200 sm:gap-6">
+        {TAB_GROUPS.map((g) => (
+          <Link
+            key={g.label}
+            href={href(g.tabs[0].id)}
+            scroll={false}
+            aria-current={g === group ? "true" : undefined}
+            className={cn(
+              "border-b-2 py-2.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aurora-600",
+              g === group ? "border-aurora-600 text-ink-900" : "border-transparent text-ink-500 hover:text-ink-800",
+            )}
+          >
+            {g.label}
+          </Link>
+        ))}
+      </div>
+      <div className="mt-3 flex flex-wrap gap-1">
+        {group.tabs.map((t) => (
+          <Link
+            key={t.id}
+            href={href(t.id)}
+            scroll={false}
+            aria-current={tab === t.id ? "page" : undefined}
+            className={cn(
+              "rounded-lg px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-aurora-600",
+              tab === t.id ? "bg-ink-200 text-ink-900" : "text-ink-600 hover:bg-ink-100 hover:text-ink-900",
+            )}
+          >
+            {t.label}
+          </Link>
+        ))}
+      </div>
+    </nav>
   );
 }
 
@@ -170,7 +241,7 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
   if (query.tab === "search-questions") redirect(`/dashboard/seo-analytics?site=${site.id}`);
   // "issues" was the AEO tab's old name; keep old links (e.g. in emails) working.
   const requestedTab = query.tab === "issues" ? "aeo" : query.tab;
-  const tab: TabId = TABS.some((t) => t.id === requestedTab) ? (requestedTab as TabId) : "growth";
+  const tab: TabId = TAB_IDS.includes(String(requestedTab)) ? (requestedTab as TabId) : "growth";
 
   return (
     <div className="space-y-6">
@@ -187,13 +258,13 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
             </Link>
             {clients.length > 0 && <ClientSwitcher current={site.id} clients={clients} />}
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-3">
-            <h1 className="truncate text-2xl font-bold tracking-tight text-ink-900">{site.domain}</h1>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+            <h1 className="min-w-0 text-2xl font-semibold tracking-tight [overflow-wrap:anywhere] text-ink-900">{site.domain}</h1>
             <StatusBadge status={site.status} />
           </div>
           {site.agencyId && <ClientName websiteId={site.id} name={site.clientName} />}
           <p className="mt-1 text-sm text-ink-500">
-            <a href={site.url} target="_blank" rel="noopener noreferrer nofollow" className="hover:text-ink-700">
+            <a href={site.url} target="_blank" rel="noopener noreferrer nofollow" className="[overflow-wrap:anywhere] hover:text-ink-700">
               {site.url}
             </a>{" "}
             · {site.agencyId ? "Agency client" : `${plan.name} plan`}
@@ -206,10 +277,10 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
                 )
               </>
             )}{" "}
-            · {!site.agencyId && `${auditIntervalLabel(plan.auditIntervalHours)} audits, `}up to {plan.maxPages.toLocaleString("en-US")} pages{site.agencyId && " per audit"}
+            · {!site.agencyId && `Audited ${auditIntervalLabel(plan.auditIntervalHours).toLowerCase()}, `}up to {plan.maxPages.toLocaleString("en-US")} pages{site.agencyId && " per audit"}
           </p>
         </div>
-        <div className="flex flex-wrap items-start gap-2">
+        <div className="flex shrink-0 flex-wrap items-start gap-2">
           <ButtonLink href={`/dashboard/seo-analytics?site=${site.id}`} variant="secondary" size="sm">
             SEO analytics
           </ButtonLink>
@@ -247,24 +318,24 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
 
       {latestCompleted ? (
         <>
-          <Suspense fallback={<div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28" />)}</div>}>
+          <Suspense fallback={<div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-36" />)}</div>}>
             <ScoreCards audit={latestCompleted} previous={previousCompleted} websiteId={site.id} />
           </Suspense>
-          <div className="grid gap-4 md:grid-cols-2">
-            <StatCard label="Pages crawled" sub={`Last audit ${relativeTime(latestCompleted.finishedAt)}`}>
-              {latestCompleted.pagesCrawled}
-            </StatCard>
-            <StatCard
-              label="Next automatic audit"
-              sub={
-                site.agencyId ? (
-                  <ClientScheduleSelect websiteId={site.id} domain={site.domain} schedule={site.auditSchedule} />
-                ) : site.nextAuditAt ? (
-                  formatDateTime(site.nextAuditAt)
-                ) : undefined
-              }
-            >
-              <span className="text-lg">
+          <Card>
+            <dl className="grid divide-y divide-ink-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+              <Fact label="Last audit" sub={`${latestCompleted.pagesCrawled.toLocaleString("en-US")} ${latestCompleted.pagesCrawled === 1 ? "page" : "pages"} crawled`}>
+                {relativeTime(latestCompleted.finishedAt)}
+              </Fact>
+              <Fact
+                label="Next automatic audit"
+                sub={
+                  site.agencyId ? (
+                    <ClientScheduleSelect websiteId={site.id} domain={site.domain} schedule={site.auditSchedule} />
+                  ) : site.nextAuditAt ? (
+                    formatDateTime(site.nextAuditAt)
+                  ) : undefined
+                }
+              >
                 {!isAutomationStatus(site.status)
                   ? "Paused"
                   : openAudit
@@ -272,28 +343,13 @@ async function WebsiteView({ params, searchParams }: Pick<PageProps<"/dashboard/
                     : site.agencyId && site.auditSchedule === "off"
                       ? "None"
                       : site.nextAuditAt
-                      ? relativeTime(site.nextAuditAt)
-                      : "Scheduled"}
-              </span>
-            </StatCard>
-          </div>
+                        ? relativeTime(site.nextAuditAt)
+                        : "Scheduled"}
+              </Fact>
+            </dl>
+          </Card>
 
-          <nav aria-label="Report sections" className="flex gap-1 overflow-x-auto border-b border-ink-200">
-            {TABS.map((t) => (
-              <Link
-                key={t.id}
-                href={`/dashboard/websites/${site.id}?tab=${t.id}`}
-                scroll={false}
-                aria-current={tab === t.id ? "page" : undefined}
-                className={cn(
-                  "-mb-px border-b-2 px-4 py-2.5 text-sm font-medium whitespace-nowrap transition",
-                  tab === t.id ? "border-aurora-600 text-aurora-700" : "border-transparent text-ink-500 hover:text-ink-800",
-                )}
-              >
-                {t.label}
-              </Link>
-            ))}
-          </nav>
+          <ReportNav websiteId={site.id} tab={tab} />
 
           <Suspense key={tab} fallback={<Skeleton className="h-96" />}>
             {(tab === "aeo" || tab === "seo" || tab === "geo") && (

@@ -8,7 +8,7 @@ import { getBranding } from "@/lib/server/reports";
 export async function BrandingCard({ agency }: { agency: Agency }) {
   const branding = await getBranding(agency);
   return (
-    <Card className="space-y-4 p-6">
+    <Card className="space-y-4 p-5">
       <div>
         <h2 className="font-semibold text-ink-900">Report branding</h2>
         <p className="mt-1 text-sm text-ink-600">

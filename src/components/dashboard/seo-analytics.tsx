@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import type { PageSeoFix } from "@/lib/aeo/search-answers";
 import { change, fixCandidates, type FixCandidateReason, type PerfRow } from "@/lib/aeo/seo-analytics";
 import { api, errorMessage } from "@/lib/client/api";
@@ -10,6 +10,7 @@ import { useFixCollector } from "./fix-collector";
 import { FormError, Spinner } from "../form";
 import { GoogleLogo } from "../google-logo";
 import { Badge, buttonClasses, Card, cn } from "../ui";
+import { DataTable } from "./kit";
 
 const INPUT =
   "rounded-lg border-0 px-3 py-1.5 text-sm text-ink-900 shadow-sm ring-1 ring-ink-300 ring-inset focus:ring-2 focus:ring-aurora-600 focus:ring-inset focus:outline-none";
@@ -96,7 +97,7 @@ export function ConnectionBar({
   }
 
   return (
-    <Card className="space-y-2 p-4">
+    <Card className="space-y-2 px-5 py-4">
       <div className="flex flex-wrap items-center gap-3 text-sm text-ink-700">
         <GoogleLogo className="h-4 w-4" />
         <span>
@@ -105,7 +106,7 @@ export function ConnectionBar({
         {properties.length > 0 && (
           <select
             aria-label="Search Console property"
-            className={INPUT}
+            className={cn(INPUT, "max-w-full min-w-0")}
             value={property ?? ""}
             disabled={pending}
             onChange={(e) =>
@@ -134,7 +135,7 @@ export function ConnectionBar({
           ))}
         </span>
         {pending && <Spinner />}
-        <span className="ml-auto flex gap-2">
+        <span className="flex gap-2 sm:ml-auto">
           <button type="button" className={buttonClasses("ghost", "sm")} onClick={() => startConnect(returnPath)}>
             Switch account
           </button>
@@ -160,9 +161,11 @@ function Delta({ now, before, lowerIsBetter = false }: { now: number; before: nu
   if (c === null || !Number.isFinite(c)) return <span className="text-ink-500">No earlier data</span>;
   if (Math.abs(c) < 0.005) return <span className="text-ink-500">No change vs previous period</span>;
   const good = lowerIsBetter ? c < 0 : c > 0;
+  // Falling is good for positions, so the arrow alone would mislead.
+  const word = lowerIsBetter ? (good ? " better" : " worse") : "";
   return (
     <span className={good ? "text-emerald-600" : "text-rose-600"}>
-      {c > 0 ? "▲" : "▼"} {Math.abs(c * 100).toFixed(0)}% <span className="text-ink-500">vs previous period</span>
+      {c > 0 ? "▲" : "▼"} {Math.abs(c * 100).toFixed(0)}%{word} <span className="text-ink-500">vs previous period</span>
     </span>
   );
 }
@@ -179,11 +182,11 @@ export function OverviewTiles({ totals, previous }: { totals: PerfRow; previous:
     },
   ];
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
       {tiles.map((t) => (
-        <Card key={t.label} className="p-5">
-          <p className="text-sm text-ink-500">{t.label}</p>
-          <p className="mt-2 text-3xl font-bold tracking-tight text-ink-900 tabular-nums">{t.value}</p>
+        <Card key={t.label} className="p-4 sm:p-5">
+          <p className="text-sm font-medium text-ink-600">{t.label}</p>
+          <p className="mt-2 text-2xl font-semibold sm:text-3xl tracking-tight text-ink-900 tabular-nums">{t.value}</p>
           <p className="mt-1 text-xs">{t.delta}</p>
         </Card>
       ))}
@@ -194,18 +197,30 @@ export function OverviewTiles({ totals, previous }: { totals: PerfRow; previous:
 /** Daily clicks: one series, so no legend; a crosshair tooltip and a table view carry the values. */
 export function ClicksChart({ daily }: { daily: Array<PerfRow & { date: string }> }) {
   const [hover, setHover] = useState<number | null>(null);
-  const W = 720;
-  const H = 220;
-  const pad = { top: 12, right: 12, bottom: 24, left: 40 };
+  // Drawn at its real size, so the labels stay readable on phones and don't grow on wide screens.
+  const box = useRef<HTMLDivElement>(null);
+  const [W, setWidth] = useState(720);
+  useEffect(() => {
+    if (!box.current) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(240, Math.round(entry.contentRect.width))));
+    observer.observe(box.current);
+    return () => observer.disconnect();
+  }, []);
+  const H = 240;
+  const pad = { top: 12, right: 12, bottom: 28, left: 44 };
   const max = Math.max(1, ...daily.map((d) => d.clicks));
   const niceMax = (() => {
     const step = 10 ** Math.floor(Math.log10(max));
-    return Math.ceil(max / step) * step;
+    const top = Math.ceil(max / step) * step;
+    return top % 2 ? top + 1 : top; // Even, so the middle line is a whole number of clicks.
   })();
   const x = (i: number) => pad.left + (daily.length > 1 ? (i / (daily.length - 1)) * (W - pad.left - pad.right) : 0);
   const y = (v: number) => pad.top + (1 - v / niceMax) * (H - pad.top - pad.bottom);
   const line = daily.map((d, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(d.clicks).toFixed(1)}`).join(" ");
   const ticks = [0, niceMax / 2, niceMax];
+  // As many evenly spaced dates as fit.
+  const steps = Math.min(daily.length - 1, Math.max(1, Math.floor(W / 160)));
+  const dates = Array.from({ length: steps + 1 }, (_, n) => Math.round((n / steps) * (daily.length - 1)));
 
   function onMove(e: PointerEvent<SVGSVGElement>) {
     const box = e.currentTarget.getBoundingClientRect();
@@ -224,10 +239,12 @@ export function ClicksChart({ daily }: { daily: Array<PerfRow & { date: string }
           {shortDate(daily[0].date)} to {shortDate(daily[daily.length - 1].date)}
         </p>
       </div>
-      <div className="relative mt-4">
+      <div ref={box} className="relative mt-4">
         <svg
           viewBox={`0 0 ${W} ${H}`}
-          className="h-auto w-full touch-none"
+          width={W}
+          height={H}
+          className="block max-w-full touch-pan-y"
           role="img"
           aria-label={`Daily clicks, from ${fmt(daily[0].clicks)} to ${fmt(daily[daily.length - 1].clicks)}`}
           onPointerMove={onMove}
@@ -236,17 +253,23 @@ export function ClicksChart({ daily }: { daily: Array<PerfRow & { date: string }
           {ticks.map((t) => (
             <g key={t}>
               <line x1={pad.left} x2={W - pad.right} y1={y(t)} y2={y(t)} stroke="var(--color-ink-200)" strokeWidth={1} />
-              <text x={pad.left - 8} y={y(t) + 4} textAnchor="end" fontSize={11} fill="var(--color-ink-500)">
+              <text x={pad.left - 8} y={y(t) + 4} textAnchor="end" fontSize={12} fill="var(--color-ink-500)">
                 {fmt(t)}
               </text>
             </g>
           ))}
-          <text x={pad.left} y={H - 6} fontSize={11} fill="var(--color-ink-500)">
-            {shortDate(daily[0].date)}
-          </text>
-          <text x={W - pad.right} y={H - 6} textAnchor="end" fontSize={11} fill="var(--color-ink-500)">
-            {shortDate(daily[daily.length - 1].date)}
-          </text>
+          {dates.map((i) => (
+            <text
+              key={i}
+              x={x(i)}
+              y={H - 8}
+              textAnchor={i === 0 ? "start" : i === daily.length - 1 ? "end" : "middle"}
+              fontSize={12}
+              fill="var(--color-ink-500)"
+            >
+              {shortDate(daily[i].date)}
+            </text>
+          ))}
           <path d={line} fill="none" stroke="var(--color-aurora-600)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
           {h && hover !== null && (
             <g>
@@ -257,7 +280,7 @@ export function ClicksChart({ daily }: { daily: Array<PerfRow & { date: string }
         </svg>
         {h && hover !== null && (
           <div
-            className="pointer-events-none absolute top-0 rounded-lg border border-ink-200 bg-surface px-3 py-2 text-xs shadow-lg"
+            className="pointer-events-none absolute top-0 rounded-lg border border-ink-200 bg-surface px-3 py-2 text-xs whitespace-nowrap"
             style={{ left: `${(x(hover) / W) * 100}%`, transform: `translateX(${hover > daily.length / 2 ? "-105%" : "5%"})` }}
           >
             <p className="font-semibold text-ink-900">{shortDate(h.date)}</p>
@@ -383,8 +406,8 @@ export function PageFixes({
 
   return (
     <section className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
+      <div className="flex flex-col items-start gap-3 md:flex-row md:items-end md:justify-between">
+        <div className="max-w-3xl">
           <h2 className="text-lg font-semibold text-ink-900">Fix your pages with AI</h2>
           <p className="text-sm text-ink-600">
             AI reads each page and the searches Google shows it for, then rewrites its title and description and says what to add.
@@ -392,7 +415,7 @@ export function PageFixes({
           </p>
         </div>
         {canAskAi && ops.length > 0 && (
-          <button type="button" onClick={fixTop} disabled={batch} className={buttonClasses("primary", "sm")}>
+          <button type="button" onClick={fixTop} disabled={batch} className={cn(buttonClasses("primary", "sm"), "shrink-0")}>
             {batch && <Spinner />} Fix top {Math.min(5, ops.length)} with AI
           </button>
         )}
@@ -404,7 +427,7 @@ export function PageFixes({
         </p>
       )}
       {ops.length === 0 ? (
-        <Card className="p-6 text-center text-sm text-ink-600">
+        <Card className="p-5 text-center text-sm text-ink-600">
           No pages yet. Once Google shows your site in search, or your first audit finishes, every page appears here.
         </Card>
       ) : (
@@ -413,11 +436,11 @@ export function PageFixes({
             const state = fixes[op.page];
             const r = REASON[op.reason];
             return (
-              <div key={op.page} className="p-4">
+              <div key={op.page} className="px-5 py-4">
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <a href={op.page} target="_blank" rel="noopener noreferrer nofollow" className="truncate font-medium text-ink-900 hover:underline">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <a href={op.page} target="_blank" rel="noopener noreferrer nofollow" className="min-w-0 truncate font-medium text-ink-900 hover:underline">
                         {pathOf(op.page)}
                       </a>
                       <span title={r.help}>
@@ -484,14 +507,14 @@ function FixResult({ state }: { state: Extract<FixState, { kind: "done" }> }) {
       {fix.rationale && <p className="text-ink-700">{fix.rationale}</p>}
       <div className="grid gap-3 md:grid-cols-2">
         <div>
-          <p className="text-xs font-medium text-ink-500 uppercase">Title</p>
+          <p className="text-xs font-medium text-ink-500">Title</p>
           {current.title && <p className="mt-1 text-ink-500 line-through">{current.title}</p>}
           <p className="mt-1 font-medium text-ink-900">{fix.title}</p>
           <p className="text-xs text-ink-500">{fix.title.length} characters</p>
           <CopyButton text={fix.title} label="Copy title" />
         </div>
         <div>
-          <p className="text-xs font-medium text-ink-500 uppercase">Meta description</p>
+          <p className="text-xs font-medium text-ink-500">Meta description</p>
           {current.description && <p className="mt-1 text-ink-500 line-through">{current.description}</p>}
           <p className="mt-1 text-ink-900">{fix.description}</p>
           <p className="text-xs text-ink-500">{fix.description.length} characters</p>
@@ -500,7 +523,7 @@ function FixResult({ state }: { state: Extract<FixState, { kind: "done" }> }) {
       </div>
       {fix.additions.length > 0 && (
         <div>
-          <p className="text-xs font-medium text-ink-500 uppercase">Add to the page</p>
+          <p className="text-xs font-medium text-ink-500">Add to the page</p>
           <ul className="mt-1 space-y-1">
             {fix.additions.map((a) => (
               <li key={a.heading}>
@@ -512,7 +535,7 @@ function FixResult({ state }: { state: Extract<FixState, { kind: "done" }> }) {
       )}
       {fix.missingFacts.length > 0 && (
         <div className="text-amber-700">
-          <p className="text-xs font-medium uppercase">Check before publishing</p>
+          <p className="text-xs font-medium">Check before publishing</p>
           <ul className="mt-1 list-disc pl-5">
             {fix.missingFacts.map((f) => (
               <li key={f}>{f}</li>
@@ -542,47 +565,46 @@ export function TopTable({
   const shown = all ? rows : rows.slice(0, 10);
   return (
     <Card className="overflow-hidden">
-      <h2 className="border-b border-ink-200 px-4 py-3 font-semibold text-ink-900">{title}</h2>
+      <h2 className="border-b border-ink-200 px-5 py-3.5 font-semibold text-ink-900">{title}</h2>
       {rows.length === 0 ? (
         <p className="p-6 text-center text-sm text-ink-500">No data for this period.</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-ink-50 text-xs text-ink-500 uppercase">
-              <tr>
-                <th scope="col" className="px-4 py-2 font-medium">{label}</th>
-                <th scope="col" className="px-4 py-2 text-right font-medium">Clicks</th>
-                <th scope="col" className="px-4 py-2 text-right font-medium">Impr.</th>
-                <th scope="col" className="px-4 py-2 text-right font-medium">CTR</th>
-                <th scope="col" className="px-4 py-2 text-right font-medium">Pos.</th>
+        <>
+          <DataTable
+            bare
+            minWidth={480}
+            columns={[
+              { label },
+              { label: "Clicks", right: true },
+              { label: "Impr.", right: true },
+              { label: "CTR", right: true },
+              { label: "Pos.", right: true },
+            ]}
+          >
+            {shown.map((r) => (
+              <tr key={r.key}>
+                <td className="max-w-0 min-w-40 w-full truncate px-5 py-2.5 text-ink-900" title={r.key}>
+                  {r.href ? (
+                    <a href={r.href} target="_blank" rel="noopener noreferrer nofollow" className="hover:underline">
+                      {pathOf(r.href)}
+                    </a>
+                  ) : (
+                    r.key
+                  )}
+                </td>
+                <td className="px-5 py-2.5 text-right tabular-nums font-medium text-ink-900">{fmt(r.clicks)}</td>
+                <td className="px-5 py-2.5 text-right tabular-nums text-ink-700">{fmt(r.impressions)}</td>
+                <td className="px-5 py-2.5 text-right tabular-nums text-ink-700">{pct(r.ctr)}</td>
+                <td className="px-5 py-2.5 text-right tabular-nums text-ink-700">{r.position}</td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-ink-100 tabular-nums">
-              {shown.map((r) => (
-                <tr key={r.key}>
-                  <td className="max-w-xs truncate px-4 py-2 text-ink-900" title={r.key}>
-                    {r.href ? (
-                      <a href={r.href} target="_blank" rel="noopener noreferrer nofollow" className="hover:underline">
-                        {pathOf(r.href)}
-                      </a>
-                    ) : (
-                      r.key
-                    )}
-                  </td>
-                  <td className="px-4 py-2 text-right text-ink-900">{fmt(r.clicks)}</td>
-                  <td className="px-4 py-2 text-right text-ink-700">{fmt(r.impressions)}</td>
-                  <td className="px-4 py-2 text-right text-ink-700">{pct(r.ctr)}</td>
-                  <td className="px-4 py-2 text-right text-ink-700">{r.position}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+            ))}
+          </DataTable>
           {rows.length > 10 && (
             <button type="button" onClick={() => setAll(!all)} className={cn(buttonClasses("ghost", "sm"), "m-2")}>
               {all ? "Show top 10" : `Show all ${rows.length}`}
             </button>
           )}
-        </div>
+        </>
       )}
     </Card>
   );

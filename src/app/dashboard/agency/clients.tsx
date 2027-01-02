@@ -45,7 +45,7 @@ function FirstClient() {
     ["Share the results", "Send each client a private report link. They don't need an account."],
   ];
   return (
-    <Card className="space-y-6 p-6">
+    <Card className="space-y-6 p-5">
       <div>
         <h2 className="text-lg font-semibold text-ink-900">Add your first client</h2>
         <ol className="mt-4 grid gap-4 md:grid-cols-3">

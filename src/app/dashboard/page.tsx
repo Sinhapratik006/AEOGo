@@ -3,9 +3,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { Badge, ButtonLink, Card, EmptyState, Notice, PageHeader, ScoreRing, Skeleton, StatusBadge } from "@/components/ui";
+import { Icon } from "@/components/dashboard/icons";
+import { ButtonLink, Card, cn, EmptyState, Notice, PageHeader, ScoreRing, Skeleton, StatusBadge } from "@/components/ui";
 import { getDb } from "@/db";
-import { audits, websites } from "@/db/schema";
+import { audits, websites, type Website } from "@/db/schema";
 import { isAutomationStatus } from "@/lib/constants";
 import { relativeTime } from "@/lib/format";
 import { canUseSeoAnalytics, PLANS } from "@/lib/plans";
@@ -13,6 +14,9 @@ import { requireUser } from "@/lib/server/auth";
 import { getConnection } from "@/lib/server/search-console";
 
 export const metadata: Metadata = { title: "Websites" };
+
+/** A table row from lg on. Every row is its own grid, so only the name may flex. */
+const ROW = "lg:grid lg:grid-cols-[4rem_minmax(0,1fr)_9.5rem_9.5rem_8rem_1.25rem] lg:items-center lg:gap-4";
 
 export default function DashboardPage() {
   return (
@@ -31,9 +35,9 @@ export default function DashboardPage() {
 
 function WebsiteListSkeleton() {
   return (
-    <div className="grid gap-4 md:grid-cols-2">
-      {[0, 1].map((i) => (
-        <Skeleton key={i} className="h-36" />
+    <div className="space-y-2">
+      {[0, 1, 2].map((i) => (
+        <Skeleton key={i} className="h-20" />
       ))}
     </div>
   );
@@ -88,39 +92,74 @@ async function WebsiteList() {
           Connect Google Search Console in SEO analytics to see clicks, rankings and the searches you appear for, with AI-written fixes for each page.
         </Notice>
       )}
-      <div className="grid gap-4 md:grid-cols-2">
-        {sites.map((site) => {
-          const running = openBySite.get(site.id);
-          return (
-            <Link key={site.id} href={`/dashboard/websites/${site.id}`} className="group">
-              <Card className="flex h-full items-start gap-5 p-5 transition group-hover:border-aurora-300 group-hover:shadow-md">
-                <ScoreRing score={site.latestScore} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="truncate font-semibold text-ink-900">{site.domain}</h2>
-                    <StatusBadge status={site.status} />
-                  </div>
-                  <p className="mt-1 text-sm text-ink-500">{PLANS[site.plan]?.name ?? site.plan} plan</p>
-                  <div className="mt-3 text-sm text-ink-600">
-                    {running ? (
-                      <Badge tone="indigo">{running.status === "running" ? running.progress ?? "Audit running" : "Audit queued"}</Badge>
-                    ) : site.status === "pending_payment" || site.status === "payment_failed" ? (
-                      <span className="font-medium text-aurora-600">Complete checkout to start →</span>
-                    ) : isAutomationStatus(site.status) ? (
-                      <span>
-                        {site.lastAuditAt ? `Last audit ${relativeTime(site.lastAuditAt)}` : "First audit pending"}
-                        {site.nextAuditAt && ` · next ${relativeTime(site.nextAuditAt)}`}
-                      </span>
-                    ) : (
-                      <span>Automation stopped</span>
-                    )}
-                  </div>
-                </div>
-              </Card>
-            </Link>
-          );
-        })}
-      </div>
+      <Card>
+        <div aria-hidden="true" className={cn(ROW, "hidden border-b border-ink-200 px-5 py-2.5 text-xs font-medium text-ink-500")}>
+          <span>AEO score</span>
+          <span>Website</span>
+          <span>Status</span>
+          <span>Last audit</span>
+          <span>Next audit</span>
+          <span />
+        </div>
+        <ul className="divide-y divide-ink-100">
+          {sites.map((site) => (
+            <WebsiteRow key={site.id} site={site} running={openBySite.get(site.id)} />
+          ))}
+        </ul>
+      </Card>
     </div>
+  );
+}
+
+function WebsiteRow({ site, running }: { site: Website; running?: { status: string; progress: string | null } }) {
+  const unpaid = site.status === "pending_payment" || site.status === "payment_failed";
+  return (
+    <li>
+      <Link
+        href={`/dashboard/websites/${site.id}`}
+        className={cn(
+          ROW,
+          "group flex items-start gap-4 px-5 py-4 transition-colors hover:bg-ink-50",
+          "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-aurora-600",
+        )}
+      >
+        <ScoreRing score={site.latestScore} size={48} />
+        {/* On small screens everything but the score is one column; from lg on, each part is a table cell. */}
+        <div className="min-w-0 flex-1 space-y-1 lg:contents lg:space-y-0">
+          <div className="min-w-0">
+            <h2 className="truncate font-semibold text-ink-900">{site.domain}</h2>
+            <p className="text-sm text-ink-500">{PLANS[site.plan]?.name ?? site.plan} plan</p>
+          </div>
+          <StatusBadge status={site.status} />
+          {running ? (
+            <p className="text-sm text-aurora-700 lg:col-span-2">
+              {running.status === "running" ? running.progress ?? "Audit running" : "Audit queued"}
+            </p>
+          ) : unpaid ? (
+            <p className="text-sm font-medium text-aurora-600 lg:col-span-2">Complete checkout to start</p>
+          ) : isAutomationStatus(site.status) ? (
+            <>
+              <p className="text-sm text-ink-600">
+                {site.lastAuditAt ? (
+                  <>
+                    <span className="lg:sr-only">Last audit </span>
+                    {relativeTime(site.lastAuditAt)}
+                  </>
+                ) : (
+                  "First audit pending"
+                )}
+              </p>
+              <p className="text-sm text-ink-600">
+                <span className="lg:sr-only">Next audit </span>
+                {site.nextAuditAt ? relativeTime(site.nextAuditAt) : "-"}
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-ink-500 lg:col-span-2">Automation stopped</p>
+          )}
+        </div>
+        <Icon name="chevron" className="mt-3.5 text-ink-500 transition-colors group-hover:text-ink-900 lg:mt-0" />
+      </Link>
+    </li>
   );
 }
